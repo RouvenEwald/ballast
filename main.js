@@ -2,14 +2,14 @@
 /* Ablauf: Menüs, Werkstatt, Rennstart, Anzeige und der Abgleich zwischen zwei Geräten. */
 {
   const $ = i => document.getElementById(i), MERK = 'ballast-1', KASSE = 'ballast-kasse', TEILE = Object.keys(AUSBAU);
-  const conf = { typ: 'wiesel', runden: 3, haerte: 'wild', gleich: false, hilfe: true, stufe: 0, gefuehl: 'normal', hand: 'links', ton: true };
+  const conf = { typ: 'wiesel', runden: 3, haerte: 'wild', gleich: false, hilfe: true, stufe: 0, gefuehl: 'normal', hand: 'links', raster: 'retro', ton: true };
   /* Kasse: Credits, gekaufte Fahrzeuge, höchste gekaufte Stufe und gerade eingebaute Stufe je Teil */
   const kasse = { geld: LOHN.start, fz: Object.keys(FAHRZEUGE).filter(k => !FAHRZEUGE[k].preis), kauf: stufen(), up: stufen() };
   const lade = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }, sichere = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   { const m = lade(MERK); for (const k in conf) if (typeof m[k] === typeof conf[k]) conf[k] = m[k]; const q = lade(KASSE); if (Number.isFinite(q.geld)) kasse.geld = Math.max(0, Math.round(q.geld)); if (Array.isArray(q.fz)) for (const k of q.fz) if (FAHRZEUGE[k] && !kasse.fz.includes(k)) kasse.fz.push(k); kasse.kauf = stufen(q.kauf); kasse.up = stufen(q.up); for (const t of TEILE) kasse.up[t] = Math.min(kasse.up[t], kasse.kauf[t]); }
-  if (!kasse.fz.includes(conf.typ)) conf.typ = 'wiesel'; if (!BOTS[conf.stufe]) conf.stufe = 1; if (!GEFUEHL[conf.gefuehl]) conf.gefuehl = 'normal'; if (!HAERTE[conf.haerte]) conf.haerte = 'wild';
+  if (!kasse.fz.includes(conf.typ)) conf.typ = 'wiesel'; if (!BOTS[conf.stufe]) conf.stufe = 1; if (!GEFUEHL[conf.gefuehl]) conf.gefuehl = 'normal'; if (!HAERTE[conf.haerte]) conf.haerte = 'wild'; if (!(conf.raster in RASTER)) conf.raster = 'retro';
   const merk = () => { sichere(MERK, conf); sichere(KASSE, kasse); };
-  const OPT = { stufe: BOTS.map((b, i) => [i, b.name]), haerte: Object.entries(HAERTE).map(([k, h]) => [k, h.name]), runden: [[2, '2'], [3, '3'], [5, '5']], gleich: [[false, 'Jeder seinen'], [true, 'Beide gleich']], hilfe: [[true, 'An'], [false, 'Aus']], gefuehl: [['sanft', 'Sanft'], ['normal', 'Normal'], ['direkt', 'Direkt']], hand: [['links', 'linkem Daumen'], ['rechts', 'rechtem Daumen']] };
+  const OPT = { stufe: BOTS.map((b, i) => [i, b.name]), haerte: Object.entries(HAERTE).map(([k, h]) => [k, h.name]), runden: [[2, '2'], [3, '3'], [5, '5']], gleich: [[false, 'Jeder seinen'], [true, 'Beide gleich']], hilfe: [[true, 'An'], [false, 'Aus']], raster: [['grob', 'Grob'], ['retro', 'Wie 1999'], ['fein', 'Fein']], gefuehl: [['sanft', 'Sanft'], ['normal', 'Normal'], ['direkt', 'Direkt']], hand: [['links', 'linkem Daumen'], ['rechts', 'rechtem Daumen']] };
   const GLEICH = { motor: 2, laser: 2, rakete: 2, schild: 2 };
 
   const welt = new Welt3D($('cv')), lenk = new Lenkung({ lenk: $('lenk'), laser: $('k-la'), rakete: $('k-ro'), bremse: $('k-br') });
@@ -61,7 +61,7 @@
   const ausbau = up => TEILE.reduce((n, t) => n + up[t], 0);
   function wahlZeigen() {
     for (const s of document.querySelectorAll('.seg')) for (const b of s.children) b.setAttribute('aria-pressed', b.dataset.v === String(conf[s.dataset.k])); for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.k === reiter);
-    lenk.w = GEFUEHL[conf.gefuehl]; document.body.classList.toggle('tausch', conf.hand === 'rechts'); Ton.an = conf.ton; $('b-ton').textContent = $('p-ton').textContent = conf.ton ? 'Ton aus' : 'Ton an';
+    lenk.w = GEFUEHL[conf.gefuehl]; if (welt.raster !== conf.raster) { welt.raster = conf.raster; welt.groesse(); } document.body.classList.toggle('tausch', conf.hand === 'rechts'); Ton.an = conf.ton; $('b-ton').textContent = $('p-ton').textContent = conf.ton ? 'Ton aus' : 'Ton an';
     $('geld').textContent = geld(kasse.geld) + ' Credits'; buehne(); inhalt();
     const g = net && net.role === 'gast'; $('wahl').classList.toggle('gast', !!g); $('o-stufe').hidden = !!net; $('o-gleich').hidden = !net; $('mate').hidden = !net; $('mate').textContent = net ? (gegner && net.up ? `Gegner: ${FAHRZEUGE[gegner.typ].name}, Ausbau ${ausbau(gegner.up)} von 16` : 'Gegner fehlt') : '';
     $('los').disabled = !!net && (g || !net.up || !gegner || warten); $('los').textContent = net ? (g ? 'Das andere Gerät startet' : warten ? 'Strecke wird gebaut …' : 'Rennen starten') : schau !== conf.typ ? 'Los mit ' + FAHRZEUGE[conf.typ].name : 'Los';
@@ -178,17 +178,18 @@
   }
 
   /* ---------- Anzeige ---------- */
-  function radarMalen() {
-    const c = $('radar'), q = Math.min(3, devicePixelRatio || 1), W = 98; c.width = c.height = W * q; const P = rn.tr.C, xs = P.map(p => p[0]), zs = P.map(p => p[2]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), k = (W - 22) / Math.max(x1 - x0, z1 - z0), f = p => [W / 2 + (p[0] - (x0 + x1) / 2) * k, W / 2 + (p[2] - (z0 + z1) / 2) * k];
-    const b = document.createElement('canvas'); b.width = b.height = W * q; const x = b.getContext('2d'); x.scale(q, q); x.fillStyle = 'rgba(9,38,46,.66)'; x.beginPath(); x.roundRect ? x.roundRect(0, 0, W, W, 5) : x.rect(0, 0, W, W); x.fill(); x.lineJoin = 'round';
-    for (const [w, s] of [[5, 'rgba(6,26,32,.8)'], [2.6, '#f4f8f6']]) { x.lineWidth = w; x.strokeStyle = s; x.beginPath(); let an = false; for (let i = 0; i <= P.length; i++) { const [a, c] = f(P[i % P.length]); if (rn.tr.loch((i % P.length) * rn.tr.ds)) { an = false; continue; } an ? x.lineTo(a, c) : x.moveTo(a, c); an = true; } x.stroke(); }
-    x.strokeStyle = '#8fb0b4'; x.lineWidth = 2.8; for (const d of rn.tr.dach) { x.beginPath(); for (let s = d.a; s < d.b; s += 8) { const [a, c] = f(rn.tr.frame(s).C); s === d.a ? x.moveTo(a, c) : x.lineTo(a, c); } x.stroke(); }
-    radarBild = { b, f, q, W };
+  function radarMalen() { /* grob gezeichnet wie der Rest: ein Pixel je Punkt */
+    const c = $('radar'), W = 136, m = W / 2; c.width = c.height = W; const P = rn.tr.C, xs = P.map(p => p[0]), zs = P.map(p => p[2]), mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2, k = 39 / Math.max(...P.map(p => Math.hypot(p[0] - mx, p[2] - mz))), f = p => [m + (p[0] - mx) * k, m + (p[2] - mz) * k];
+    const b = document.createElement('canvas'); b.width = b.height = W; const x = b.getContext('2d'), g = x.createRadialGradient(m, m, 4, m, m, 48); g.addColorStop(0, 'rgba(14,120,40,.82)'); g.addColorStop(1, 'rgba(4,62,20,.86)'); x.fillStyle = g; x.beginPath(); x.arc(m, m, 47, 0, 7); x.fill(); x.strokeStyle = '#2fbf46'; x.lineWidth = 2; x.stroke(); x.strokeStyle = 'rgba(80,255,110,.22)'; x.lineWidth = 1; for (const q of [16, 32]) { x.beginPath(); x.arc(m, m, q, 0, 7); x.stroke(); } x.beginPath(); x.moveTo(m - 46, m + 0.5); x.lineTo(m + 46, m + 0.5); x.moveTo(m + 0.5, m - 46); x.lineTo(m + 0.5, m + 46); x.stroke();
+    x.lineWidth = 2; x.strokeStyle = '#c8ff9a'; x.beginPath(); let an = false; for (let i = 0; i <= P.length; i++) { const [a, c] = f(P[i % P.length]); if (rn.tr.loch((i % P.length) * rn.tr.ds)) { an = false; continue; } an ? x.lineTo(a, c) : x.moveTo(a, c); an = true; } x.stroke();
+    x.strokeStyle = '#3f9a4a'; for (const d of rn.tr.dach) { x.beginPath(); for (let s = d.a; s < d.b; s += 8) { const [a, c] = f(rn.tr.frame(s).C); s === d.a ? x.moveTo(a, c) : x.lineTo(a, c); } x.stroke(); }
+    radarBild = { b, f, W, m };
   }
   function radar() {
-    const { b, f, q, W } = radarBild, x = $('radar').getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W * q, W * q); x.drawImage(b, 0, 0); x.scale(q, q);
-    for (const o of rn.tr.tor) { const [a, c] = f(rn.tr.frame(o.s).C); x.fillStyle = torAuf(o, rn.t) >= 1 ? FARBEN.schub : FARBEN.gefahr; x.fillRect(a - 2.5, c - 2.5, 5, 5); }
-    for (const c of [rn.cars[1 - ich], rn.cars[ich]]) { const [a, e] = f(rn.tr.frame(rn.s(c)).C); x.fillStyle = c.i === ich ? FARBEN.ich : FARBEN.er; x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.beginPath(); x.arc(a, e, c.i === ich ? 5 : 4.2, 0, 7); x.fill(); x.stroke(); }
+    const { b, f, W, m } = radarBild, x = $('radar').getContext('2d'), a = rn.cars[ich], bogen = (v, w, von, bis, farbe) => { for (const [n, c] of [[1, 'rgba(6,84,26,.78)'], [clamp(v / w, 0, 1), farbe]]) { if (n <= 0) continue; x.strokeStyle = c; x.lineWidth = 11; x.beginPath(); x.arc(m, m, 56, von, von + (bis - von) * n); x.stroke(); } x.strokeStyle = '#2fbf46'; x.lineWidth = 1; for (const q of [50, 62]) { x.beginPath(); x.arc(m, m, q, von, bis); x.stroke(); } };
+    x.clearRect(0, 0, W, W); x.drawImage(b, 0, 0); bogen(a.hp, a.spec.hp, 2.55, 5.35, a.hp < a.spec.hp * 0.3 ? '#ff4a24' : '#e8dc3a'); bogen(a.sh, Math.max(1, a.S.halt), 5.45, 6.85, '#9ad8f0');
+    for (const o of rn.tr.tor) { const [u, v] = f(rn.tr.frame(o.s).C); x.fillStyle = torAuf(o, rn.t) >= 1 ? '#e6fff0' : FARBEN.gefahr; x.fillRect(Math.round(u) - 2, Math.round(v) - 2, 4, 4); }
+    for (const c of [rn.cars[1 - ich], a]) { const [u, v] = f(rn.tr.frame(rn.s(c)).C), g = c.i === ich ? 4 : 3; x.fillStyle = '#021005'; x.fillRect(Math.round(u) - g - 1, Math.round(v) - g - 1, g * 2 + 2, g * 2 + 2); x.fillStyle = c.i === ich ? FARBEN.ich : FARBEN.er; x.fillRect(Math.round(u) - g, Math.round(v) - g, g * 2, g * 2); }
   }
   let zuletztZahl = 9, zuletztRunde = 1, aktivK = '';
   const AKTIV = [['turbo', 'Turbo'], ['schild', 'Schutzschild'], ['power', 'Laserkraft']];
@@ -199,8 +200,8 @@
     const rd = rn.runde(a); if (rd !== zuletztRunde && rn.t > 5) { zuletztRunde = rd; if (!rn.ende) { ruf(rd === rn.runden ? 'Letzte Runde' : 'Runde ' + rd, 1.1); Ton.spiel('runde'); } }
     hudT -= dt; if (hudT > 0) return; hudT = 0.09;
     const s = a.spec, kg = a.ro * a.W.kg; $('tg').style.setProperty('--h', 8 + 82 * kg / ((s.v + 2) * a.W.kg) + '%'); $('kg').textContent = kg + ' kg'; $('vm').textContent = Math.round(endtempo(a));
-    for (const [i, c] of [[0, a], [1, b]]) { $('hp' + i).style.setProperty('--p', c.hp / c.spec.hp * 100 + '%'); $('sh' + i).hidden = !c.S.halt; $('sh' + i).style.setProperty('--p', c.S.halt ? c.sh / c.S.halt * 100 + '%' : '0%'); }
-    $('rd').textContent = 'Runde ' + rd + '/' + rn.runden; const d = Math.round(a.d - b.d); $('gap').textContent = (d >= 0 ? '+' : '−') + Math.abs(d) + ' m';
+$('hp1').style.setProperty('--p', b.hp / b.spec.hp * 100 + '%'); $('sh1').hidden = !b.S.halt; $('sh1').style.setProperty('--p', b.S.halt ? b.sh / b.S.halt * 100 + '%' : '0%');
+    $('rd').textContent = 'Runde ' + rd + '/' + rn.runden; const d = Math.round(a.d - b.d); $('pl').textContent = 'Platz ' + (d >= 0 ? 1 : 2) + '/2'; $('gap').textContent = (d >= 0 ? '+' : '−') + Math.abs(d) + ' m';
     const p = $('k-ro').querySelector('.pips'); if (p.dataset.n !== String(a.ro)) { p.dataset.n = a.ro; p.textContent = a.ro; } $('k-ro').classList.toggle('leer', !a.ro);
     const ak = AKTIV.filter(q => a[q[0]] > 0), key = ak.map(q => q[0]).join(); if (key !== aktivK) { aktivK = key; $('aktiv').replaceChildren(...ak.map(q => { const e = mk('span', '', q[1]); e.dataset.k = q[0]; return e; })); } for (const e of $('aktiv').children) e.style.setProperty('--p', a[e.dataset.k] / BOXWERT[e.dataset.k] * 100 + '%');
     $('k-la').style.setProperty('--h', Math.min(100, a.heiz * 100)); $('k-la').classList.toggle('heiss', a.aus); radar();
@@ -237,7 +238,8 @@
   document.addEventListener('visibilitychange', () => { letzte = performance.now(); if (document.hidden) { Ton.still(); if (modus === 'solo' && wo === 'rennen' && !still && !rn.ende) pause(); } else { if (net) net.wake(); if (wo === 'rennen') munter(); } }); for (const e of ['gesturestart', 'dblclick']) document.addEventListener(e, x => x.preventDefault(), { passive: false });
 
   /* ---------- Start ---------- */
+  for (const [k, b] of [['metall', metallBild()], ['plan', planBild()]]) document.documentElement.style.setProperty('--' + k, `url(${b})`);
   const los = () => { wahlBauen(); wahlZeigen(); zeig('titel'); requestAnimationFrame(t => { letzte = t; bild(t); }); const c = Net.clean(location.hash.slice(1)); if (c.length === 5 && !self.claude) { zeig('duo'); verbinde('gast', c); } };
-  const schrift = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('800 40px Archivo'), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve(); schrift.catch(() => {}).then(() => { for (const [k, f] of [['rohr', rohrMuster], ['box', boxMuster]]) { welt.T[k].dispose(); welt.T[k] = f(); welt.T[k].anisotropy = 8; } los(); });
+  const schrift = document.fonts && document.fonts.load ? Promise.race([Promise.all(['400 40px Anton', '600 20px Tektur'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve(); schrift.catch(() => {}).then(() => { for (const [k, f] of [['tafel', tafelMuster], ['box', boxMuster]]) { welt.T[k].dispose(); welt.T[k] = f(); } los(); });
   self.BALLAST = { get rn() { return rn; }, get wo() { return wo; }, get net() { return net; }, welt, conf, kasse, wahlZeigen, get ich() { return ich; }, get versatz() { return versatz; } };
 }

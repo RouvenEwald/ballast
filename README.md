@@ -3,8 +3,8 @@
 Röhrenrennen in 3D, allein gegen den Bot oder zu zweit auf zwei Geräten (iPhone, iPad, PC).
 Zufallsstrecken mit Lücken, Rampen, Loopings, Schrauben, Toren, Rotoren, Minen und Item-Boxen. Bewaffnet wird mit Laser und
 Raketen, jede abgefeuerte Rakete macht leichter und schneller. Credits kaufen Fahrzeuge, Motor, Laser, Raketen und Schild.
-Inspiriert vom Genre der Halfpipe-Kampfrennen der späten Neunziger. Code, Grafik, Klänge, Namen, Zahlen
-und Strecken sind eigenständig.
+Der Look orientiert sich an PC-Rennspielen von 1999: dunkle Zukunftsstadt, kleine schmutzige Texturen, 16-Bit-Raster, grüne
+Menüs. Code, Grafik, Klänge, Namen, Zahlen und Strecken sind eigenständig, alle Texturen malt das Spiel beim Start selbst.
 
 ## Auf GitHub Pages stellen
 
@@ -24,7 +24,8 @@ Treffer daran. Der Eröffnende würfelt die Strecke und legt den Sieger fest.
 | `data.js` | Fahrzeuge, Ausbaustufen, Preise, Credits, Item-Boxen, Physik, Bots, Streckenhärte, Licht. Hier wird das Balancing geändert |
 | `track.js` | Zufallsstrecken, Tore, Rotoren |
 | `sim.js` | Physik, Waffen, Bot, Abgleich |
-| `render.js` | 3D-Welt, Fahrzeuge, Effekte, Kamera |
+| `muster.js` | gemalte Texturen: Röhre, Stadt, Tafeln, Himmel, Menürahmen |
+| `render.js` | 3D-Welt, Fahrzeuge, Effekte, Kamera, Bildraster |
 | `audio.js` | erzeugte Klänge |
 | `controls.js` | Touch und Tastatur |
 | `net.js` | Verbindung (aus Tiefenglut übernommen) |

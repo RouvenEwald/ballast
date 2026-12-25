@@ -193,7 +193,7 @@ class Rennen {
       if (!e.la && c.heiz < 0.5 && Math.random() < S.ziel && this.zielt(c, t).ding) e.la = true;
       c.zth = z + c.laune;
     }
-    const u = tr.rand(s) > 50 ? wrap(c.zth - c.th) : clamp(c.zth, -1.62, 1.62) - wrap(c.th);
+    const u = tr.rand(s) > 50 ? wrap(c.zth - c.th) : clamp(c.zth, 0.1 - tr.rand(s), tr.rand(s) - 0.1) - wrap(c.th);
     e.x = clamp(u * 4.5, -1, 1); if (c.v > endtempo(c) * S.tempo && S.tempo < 1 && c.schubT <= 0 && !c.luft && Math.random() < 0.3) c.v -= 40 * h;
   }
 }

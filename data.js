@@ -1,7 +1,7 @@
 'use strict';
 /* Alle Zahlen zum Verstellen stehen hier. Tempo in km/h, Winkel in Radiant, Strecke in Metern.
    Ändert sich etwas an Regeln oder Strecken, VERSION erhöhen, damit zwei Geräte ungleiche Stände merken. */
-const VERSION = 2;
+const VERSION = 3;
 
 /* Kernregel: Endtempo = Motor × (1 − Gewicht / TEILER). Jede abgefeuerte Last macht schneller. */
 const MOTOR = 400, TEILER = 4000;
@@ -41,7 +41,7 @@ const LOHN = { start: 200, platz: [300, 160], abschuss: 90, hindernis: 6, bot: [
 
 const PHY = {
   R: 10, H: 1.0,                            /* Rohrradius, Schwebehöhe */
-  rand: 1.72,                               /* so weit die Wand hoch, im offenen Rohr */
+  rand: 1.42,                               /* so weit die Wand hoch, im offenen Rohr */
   brems: 230, bergab: 95, zerfall: 15,      /* Bremsen, Wirkung von Gefälle, Abbau von Übertempo je Sekunde */
   schub: 230, schubT: 0.75, schubMax: 185,  /* Schubplatte: Zuwachs je Sekunde, Dauer, höchstes Übertempo */
   drift: 0.17,                              /* Kurven drücken nach außen */
@@ -58,17 +58,17 @@ const BOTS = [{ name: 'Gemütlich', tempo: 0.84, fehl: 0.6, ziel: 0.25 }, { name
 
 /* Härte der Strecke: [von, bis] je Rennen */
 const HAERTE = {
-  hafen: { name: 'Hafenrunde', mal: 1, mine: 3, auf: 120, steil: 0.33, luecke: [1, 1], weit: [40, 50], loop: [0, 0], schraube: [0, 0], tor: [4, 6], rotor: [0, 0], schanze: [2, 2], dach: [1, 2], poller: 240, lang: [2100, 2900] },
+  hafen: { name: 'Stadtrunde', mal: 1, mine: 3, auf: 120, steil: 0.33, luecke: [1, 1], weit: [40, 50], loop: [0, 0], schraube: [0, 0], tor: [4, 6], rotor: [0, 0], schanze: [2, 2], dach: [1, 2], poller: 240, lang: [2100, 2900] },
   wild: { name: 'Wild', mal: 1.3, mine: 5, auf: 210, steil: 0.47, luecke: [2, 3], weit: [48, 64], loop: [1, 1], schraube: [0, 1], tor: [3, 5], rotor: [1, 2], schanze: [3, 4], dach: [1, 2], poller: 240, lang: [2300, 3000] },
   irr: { name: 'Irrsinn', mal: 1.7, mine: 7, auf: 280, steil: 0.6, luecke: [4, 5], weit: [60, 82], loop: [2, 2], schraube: [1, 2], tor: [3, 5], rotor: [2, 3], schanze: [3, 4], dach: [0, 1], poller: 210, lang: [2700, 3500] }
 };
 
-/* Lichtstimmungen, eine je Strecke */
+/* Lichtstimmungen, eine je Strecke: Wolken dunkel und hell, Berge am Horizont, Dunst, Grundlicht der Röhre, Farben der Lichtflecken */
 const LICHT = [
-  { name: 'Morgennebel', oben: '#6fa3b5', mitte: '#f3d9cf', sonne: '#ffe2c4', boden: '#a9bfc0', hell: 1.25, dunst: 520 },
-  { name: 'Mittag', oben: '#2f8fc4', mitte: '#cfe9ec', sonne: '#ffffff', boden: '#7fb0b4', hell: 1.45, dunst: 640 },
-  { name: 'Abendrot', oben: '#4b3f78', mitte: '#ff9d6c', sonne: '#ffb27a', boden: '#7a5a72', hell: 1.15, dunst: 560 },
-  { name: 'Nachtschicht', oben: '#061a24', mitte: '#1d5563', sonne: '#9fd6e0', boden: '#0c2a34', hell: 0.75, dunst: 430 }
+  { name: 'Giftgrün', wolke: ['#041403', '#2f8f12'], berg: '#c98a18', dunst: '#030604', weit: 400, grund: '#6f746c', fleck: ['#3dff52', '#f2f4ea', '#ff4030', '#3dff52'], sonne: '#c9ffb8' },
+  { name: 'Rotglut', wolke: ['#160302', '#c23a10'], berg: '#3a1408', dunst: '#070303', weit: 400, grund: '#70706e', fleck: ['#35ff48', '#ffe24a', '#f4f0ea', '#35ff48'], sonne: '#ffc9a0' },
+  { name: 'Schwefel', wolke: ['#120f02', '#a88f16'], berg: '#5e2408', dunst: '#060502', weit: 380, grund: '#74736a', fleck: ['#ffe838', '#ff4a30', '#4dff5e', '#f6f2de'], sonne: '#fff0b0' },
+  { name: 'Kobalt', wolke: ['#03041a', '#2743c4'], berg: '#0f6a3c', dunst: '#030409', weit: 380, grund: '#6a7078', fleck: ['#58a8ff', '#f0f4ff', '#ff3d5a', '#35ffb0'], sonne: '#c4d6ff' }
 ];
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, glatt = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10);
