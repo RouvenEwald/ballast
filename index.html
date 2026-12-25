@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Ballast Röhrenduell</title>
-<meta name="claude:search" content="Ein Rennduell für zwei in Druckrohren über einem Containerhafen, für iPhone, iPad und PC. Man rollt mit dem Daumen um die Rohrwand, trifft Schubplatten, weicht Toren und Pollern aus und schießt mit Laser, Rakete und Mine. Jede abgefeuerte Last macht das Fahrzeug leichter und schneller. Strecken entstehen zufällig. 3D-Rennspiel, Futuristic Racer, Half-Pipe-Racer.">
+<meta name="claude:search" content="Ein Rennduell in Druckrohren über einem Containerhafen, allein gegen den Bot oder zu zweit auf iPhone, iPad und PC. Man rollt mit dem Daumen um die Rohrwand, springt über Lücken, fährt Loopings und Schrauben, sammelt Item-Boxen, weicht Minen, Toren und Rotoren aus und schießt mit Laser und Raketen. Credits aus Rennen kaufen Fahrzeuge, Motor, Laser, Raketen und Schild. Strecken entstehen zufällig. 3D-Rennspiel, Futuristic Racer, Half-Pipe-Racer.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0d333e">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -64,7 +64,7 @@ p{margin:0}
 <style>
 #duo,#hilfe,#wahl{background:var(--tief)}
 .top{display:flex;align-items:center;gap:12px;width:100%}
-.top h2{font-size:24px}
+.top h2{font-size:24px;flex:none}
 .back{width:44px;height:44px;border-radius:4px;background:var(--platte);border:2px solid var(--kante);flex:none;display:grid;place-items:center}
 .back svg{width:20px;height:20px}
 #duo{display:flex;flex-direction:column;gap:16px;align-items:center}
@@ -92,36 +92,60 @@ p{margin:0}
 </section>
 
 <style>
-#wahl{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
-#mate{margin-left:auto;font-size:15px;color:var(--schub);text-align:right;line-height:1.2}
-#w-in{display:grid;gap:16px;align-content:start}
-#fz{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
-.fz{background:var(--platte);border:3px solid transparent;border-radius:6px;padding:0 14px 14px;text-align:left;display:grid;gap:6px;align-content:start}
+#wahl{display:grid;grid-template:"top" auto "buehne" auto "tabs" auto "in" minmax(0,1fr) "los" auto/minmax(0,1fr);gap:10px}
+#wahl .top{grid-area:top}
+#mate{font-size:14px;color:var(--schub);line-height:1.2}
+#geld{margin-left:auto;background:var(--gelb);color:var(--tief);font-weight:800;border-radius:4px;padding:8px 12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#geld.fehlt{animation:ruck .35s}@keyframes ruck{25%{translate:-7px}50%{translate:6px}75%{translate:-4px}}
+#buehne{grid-area:buehne;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:2px 14px;align-items:center}
+#b-bild{width:100%;height:128px;object-fit:contain;grid-row:1/3}
+#b-name{font-size:25px;font-weight:800;font-stretch:125%;line-height:1;align-self:end}
+#b-satz{font-size:14px;line-height:1.25;color:var(--nebel);align-self:start}
+#b-wert{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto auto 1fr auto;gap:3px 8px;align-items:center;font-size:13px;line-height:1.3}
+#b-wert span:nth-child(3n){font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+#b-wert span:nth-of-type(1),#b-wert i:nth-of-type(1){grid-column:auto}#b-wert i:nth-of-type(1){grid-column:2/6}
+#b-wert i{height:8px;background:var(--platte);border-radius:2px;position:relative;overflow:hidden}
+#b-wert i::after{content:"";position:absolute;top:0;bottom:0;left:var(--a,0%);width:calc(var(--b) - var(--a,0%));background:var(--schub);transition:width .25s}
+#b-kauf{grid-column:1/-1;margin-top:6px;min-height:46px}
+#tabs{grid-area:tabs;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--platte);border-radius:5px;padding:4px}
+#tabs button{min-height:40px;border-radius:3px;font-weight:700;font-size:15px;color:var(--nebel)}
+#tabs button[aria-selected=true]{background:var(--weiss);color:var(--tief)}
+#w-in{grid-area:in}
+.fzs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.fz{background:var(--platte);border:3px solid transparent;border-radius:5px;padding:2px 10px 10px;text-align:left;display:grid;gap:2px}
 .fz[aria-pressed=true]{border-color:var(--weiss)}
-.fz img{width:100%;height:118px;object-fit:contain;display:block}
-.fz b{font-size:22px;font-weight:800;font-stretch:125%;line-height:1}
-.fz small{font-size:15px;color:var(--nebel);line-height:1.3}
-.wert{display:grid;grid-template-columns:78px 1fr 84px;gap:4px 10px;align-items:center;font-size:14px;margin-top:4px}
-.wert span:nth-child(3n){text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.wert i{height:8px;background:var(--tief);border-radius:2px;position:relative;overflow:hidden}
-.wert i::after{content:"";position:absolute;top:0;bottom:0;left:var(--a,0%);width:calc(var(--b) - var(--a,0%));background:var(--schub)}
+.fz img{width:100%;height:70px;object-fit:contain;display:block}.fz.zu img{filter:grayscale(1) brightness(.62)}
+.fz b{font-size:18px;font-weight:800;line-height:1.1}.fz small{font-size:14px;color:var(--nebel)}.fz.zu small{color:var(--gelb);font-weight:700}
+.stufen{display:grid;gap:6px}
+.st{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;text-align:left;background:var(--platte);border-left:7px solid var(--f,var(--kante));border-radius:4px;padding:9px 12px;min-height:56px}
+.st b{font-size:17px;font-weight:800;line-height:1.15;display:block}.st small{font-size:14px;line-height:1.25;color:var(--nebel);display:block}
+.st em{font-style:normal;font-weight:800;font-size:15px;color:var(--nebel);font-variant-numeric:tabular-nums}
+.st.drin{outline:3px solid var(--weiss);outline-offset:-3px}.st.drin em{color:var(--weiss)}
+.st.dran em{background:var(--gelb);color:var(--tief);border-radius:3px;padding:8px 12px}
+.st.zu{opacity:.55}
 .opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 20px}
 .lab{font-weight:700;margin-bottom:7px}
 .seg{display:flex;gap:4px;background:var(--platte);border-radius:5px;padding:4px}
 .seg button{flex:1;min-height:42px;border-radius:3px;font-weight:700;font-size:15px;line-height:1.15;padding:2px 6px;color:var(--nebel)}
 .seg button[aria-pressed=true]{background:var(--weiss);color:#0d333e}
 .gast .chef{opacity:.65;pointer-events:none}
-#los{min-height:56px;font-size:20px}
-@media (orientation:landscape) and (max-height:520px){#wahl{grid-template-rows:auto minmax(0,1fr);gap:8px}#los{position:absolute;right:max(18px,var(--sr));top:max(10px,var(--st));min-height:48px;padding:0 34px}#mate{margin-left:18px;margin-right:180px;text-align:left}.fz img{height:92px}}
+#los{grid-area:los;min-height:56px;font-size:20px}
+@media (orientation:landscape){#wahl{grid-template:"top top" auto "buehne tabs" auto "buehne in" minmax(0,1fr) "los in" auto/minmax(0,5fr) minmax(0,7fr);gap:8px 18px}#buehne{align-content:start;align-self:start}#b-bild{grid-column:1/-1;grid-row:auto;height:min(30vh,300px)}#b-name{grid-column:1/-1}#b-satz{grid-column:1/-1}#tabs{grid-template-columns:repeat(6,1fr)}#tabs button{font-size:14px}}
+@media (orientation:landscape) and (max-width:740px){#tabs button{font-size:12px}}
+@media (orientation:landscape) and (max-height:520px){#wahl{gap:6px 16px}#b-wert span{white-space:nowrap}#wahl .top .back{height:38px}#b-bild{height:25vh}#b-name{font-size:20px}#b-satz{font-size:13px;line-height:1.15}#b-wert{font-size:12px;gap:1px 8px}#los{min-height:46px}#b-kauf{min-height:40px;margin-top:3px}#tabs button{min-height:36px}}
+@media (orientation:landscape) and (max-height:380px){.fremd #b-satz{display:none}.fremd #b-bild{height:17vh}}
 </style>
 <section class="screen" id="wahl" hidden>
-  <div class="top"><button class="back" id="wahl-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>Fahrzeug</h2><span id="mate"></span></div>
+  <div class="top"><button class="back" id="wahl-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>Werkstatt</h2><span id="mate"></span><span id="geld"></span></div>
+  <div id="buehne"><img id="b-bild" alt=""><div id="b-name"></div><div id="b-satz"></div><div id="b-wert"></div><button class="btn hot" id="b-kauf" hidden></button></div>
+  <div id="tabs" role="tablist"></div>
   <div class="scroll" id="w-in">
-    <div id="fz"></div>
-    <div class="opt">
+    <div id="w-liste"></div>
+    <div class="opt" id="opt" hidden>
+      <div class="chef"><div class="lab">Strecke</div><div class="seg" data-k="haerte"></div></div>
       <div id="o-stufe"><div class="lab">Bot</div><div class="seg" data-k="stufe"></div></div>
       <div class="chef"><div class="lab">Runden</div><div class="seg" data-k="runden"></div></div>
-      <div class="chef"><div class="lab">Abschuss</div><div class="seg" data-k="regel"></div></div>
+      <div class="chef" id="o-gleich"><div class="lab">Ausbau im Duell</div><div class="seg" data-k="gleich"></div></div>
       <div class="chef"><div class="lab">Aufholhilfe für den Hinteren</div><div class="seg" data-k="hilfe"></div></div>
       <div><div class="lab">Lenkgefühl</div><div class="seg" data-k="gefuehl"></div></div>
       <div><div class="lab">Lenken mit</div><div class="seg" data-k="hand"></div></div>
@@ -143,6 +167,9 @@ p{margin:0}
 #h-w b{font-size:25px;font-weight:800;display:block;line-height:1}
 .hp{width:126px;height:11px;background:rgba(6,26,32,.72);border:2px solid var(--weiss);border-radius:2px;overflow:hidden}
 .hp i{display:block;height:100%;width:var(--p,100%);background:var(--f,#ff4a2e);transition:width .15s}
+.hp.sh{height:7px;border-width:1px;margin-top:2px;--f:var(--schub)}
+#aktiv{left:max(12px,var(--sl));top:calc(max(10px,var(--st)) + 112px);display:grid;gap:4px;justify-items:start}
+#aktiv span{background:linear-gradient(to right,var(--gelb) var(--p,100%),transparent 0) bottom/100% 4px no-repeat rgba(9,38,46,.78);font-weight:800;font-size:14px;line-height:1.2;padding:4px 10px 8px;border-radius:3px;min-width:108px}
 #h-m{left:50%;top:max(10px,var(--st));transform:translateX(-50%);background:rgba(9,38,46,.66);border-radius:5px;padding:6px 12px 8px;text-align:center;font-weight:700;font-size:15px;line-height:1.2;display:grid;justify-items:center;gap:3px;white-space:nowrap}
 #gap{font-size:25px;font-weight:800;line-height:1}
 #h-r{right:max(12px,var(--sr));top:max(10px,var(--st));display:flex;gap:8px;align-items:flex-start}
@@ -155,7 +182,7 @@ p{margin:0}
 #leiste i{position:absolute;left:0;top:0;bottom:0;width:var(--v,0%);background:var(--weiss)}
 #leiste u{position:absolute;top:0;bottom:0;left:var(--m,60%);width:var(--u,0%);background:var(--schub)}
 #leiste em{position:absolute;left:var(--m,60%);top:-9px;width:4px;height:26px;margin-left:-2px;background:var(--mennige);border:1px solid var(--weiss);transition:left .35s cubic-bezier(.2,1.6,.4,1)}
-#plus{left:max(14px,var(--sl));top:calc(max(10px,var(--st)) + 114px);color:var(--schub);font-weight:800;font-size:19px;opacity:0;white-space:nowrap}
+#plus{left:max(152px,calc(var(--sl) + 140px));top:calc(max(10px,var(--st)) + 74px);color:var(--schub);font-weight:800;font-size:19px;opacity:0;white-space:nowrap}
 #plus.an{animation:plus 1.1s ease-out}
 @keyframes plus{0%{opacity:0;translate:0 14px}15%{opacity:1;translate:0 0}70%{opacity:1}100%{opacity:0;translate:0 -16px}}
 #ruf{left:0;right:0;top:27%;text-align:center;font-weight:900;font-stretch:125%;font-size:clamp(34px,8vw,84px);line-height:1;letter-spacing:-.02em;opacity:0}
@@ -174,26 +201,26 @@ p{margin:0}
 #k-la{right:calc(max(14px,var(--sr)) + 2px);bottom:calc(max(14px,var(--sb)) + 4px);width:98px;height:98px;background:rgba(212,57,31,.82);--h:0}
 #k-la::after{content:"";position:absolute;inset:-7px;border-radius:50%;background:conic-gradient(var(--gelb) calc(var(--h)*1%),transparent 0);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));mask:radial-gradient(closest-side,transparent calc(100% - 6px),#000 calc(100% - 5px))}
 #k-la.heiss{background:#5a5f4a}
-#k-ro{right:calc(max(14px,var(--sr)) + 100px);bottom:calc(max(14px,var(--sb)) + 78px)}
-#k-mi{right:calc(max(14px,var(--sr)) + 18px);bottom:calc(max(14px,var(--sb)) + 116px)}
+#k-ro{right:calc(max(14px,var(--sr)) + 78px);bottom:calc(max(14px,var(--sb)) + 100px);width:82px;height:82px}
 #k-br{right:calc(max(14px,var(--sr)) + 116px);bottom:calc(max(14px,var(--sb)) + 2px);width:64px;height:64px}
-.pips{display:flex;gap:3px}.pips s{width:8px;height:8px;background:var(--gelb);border-radius:1px}.pips s.w{background:transparent;box-shadow:inset 0 0 0 1px rgba(244,248,246,.7)}
+.pips{font-size:22px;font-weight:900;color:var(--gelb)}.kn:active .pips{color:var(--tief)}
 .tausch #lenk{left:auto;right:0}.tausch #lenk::before,.tausch #lenk i{left:var(--x,calc(100% - var(--sr) - 124px))}.tausch #lenk:not(.an){--x:calc(100% - var(--sr) - 124px)!important}
-.tausch #k-la{right:auto;left:calc(max(14px,var(--sl)) + 2px)}.tausch #k-ro{right:auto;left:calc(max(14px,var(--sl)) + 100px)}.tausch #k-mi{right:auto;left:calc(max(14px,var(--sl)) + 18px)}.tausch #k-br{right:auto;left:calc(max(14px,var(--sl)) + 116px)}
-@media (orientation:portrait){#tempo{bottom:auto;top:calc(max(10px,var(--st)) + 210px);width:min(230px,54vw)}#h-m{top:calc(max(10px,var(--st)) + 122px)}#plus{top:calc(max(10px,var(--st)) + 116px)}#lenk{height:46%}#lenk::before{width:160px;margin-left:-80px}#lenk{--h0:100px}#lenk:not(.an){--x:calc(var(--sl) + 96px)!important}.tausch #lenk:not(.an){--x:calc(100% - var(--sr) - 96px)!important}#ruf{top:40%}}
+.tausch #k-la{right:auto;left:calc(max(14px,var(--sl)) + 2px)}.tausch #k-ro{right:auto;left:calc(max(14px,var(--sl)) + 78px)}.tausch #k-br{right:auto;left:calc(max(14px,var(--sl)) + 116px)}
+@media (orientation:portrait){#tempo{bottom:auto;top:calc(max(10px,var(--st)) + 158px);width:min(210px,52vw)}#tempo b{font-size:38px}#leiste{height:10px;margin-top:3px}#h-m{width:max-content;top:calc(max(10px,var(--st)) + 114px);grid-template-columns:auto auto auto;gap:0 14px;align-items:center;padding:5px 12px}#h-m>span{grid-row:1/3}#gap{font-size:22px;min-width:76px}#plus{left:max(14px,var(--sl));top:auto;bottom:calc(max(14px,var(--sb)) + 232px)}#aktiv{top:auto;bottom:calc(max(14px,var(--sb)) + 126px)}#lenk{height:46%}#lenk::before{width:160px;margin-left:-80px}#lenk{--h0:100px}#lenk:not(.an){--x:calc(var(--sl) + 96px)!important}.tausch #lenk:not(.an){--x:calc(100% - var(--sr) - 96px)!important}#ruf{top:40%}}
+#ruf.klein{font-size:clamp(22px,4.6vw,46px);top:20%}@media (orientation:portrait){#ruf.klein{top:calc(max(10px,var(--st)) + 226px)}}
 @media (hover:hover) and (pointer:fine){#lenk::before,#lenk i{opacity:.25}}
 </style>
 <div id="hud" hidden>
   <div id="blitz"></div>
-  <div id="h-l" class="sch"><div id="tg"><i></i></div><div id="h-w"><div class="hp" id="hp0"><i></i></div><div>Ladung <span id="kg"></span><b id="vm"></b>Endtempo</div></div></div>
-  <div id="h-m" class="sch"><span id="rd"></span><span id="gap"></span><div class="hp" id="hp1" style="--f:#ffd02e"><i></i></div></div>
+  <div id="h-l" class="sch"><div id="tg"><i></i></div><div id="h-w"><div><div class="hp" id="hp0"><i></i></div><div class="hp sh" id="sh0"><i></i></div></div><div>Ladung <span id="kg"></span><b id="vm"></b>Endtempo</div></div></div>
+  <div id="h-m" class="sch"><span id="rd"></span><span id="gap"></span><div class="hp" id="hp1" style="--f:#ffd02e"><i></i></div><div class="hp sh" id="sh1"><i></i></div></div>
   <div id="h-r"><canvas id="radar"></canvas><button id="p-b" aria-label="Pause"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg></button></div>
   <div id="ruf" class="sch" role="status"></div>
+  <div id="aktiv"></div>
   <div id="plus" class="sch"></div>
   <div id="tempo" class="sch"><b id="kmh">0</b><small>km/h</small><div id="leiste"><i></i><u></u><em></em></div></div>
   <div id="lenk" aria-label="Lenken"><i></i></div>
   <button class="kn" id="k-br" aria-label="Bremse">Bremse</button>
-  <button class="kn" id="k-mi" aria-label="Mine"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="6"/><path d="M11 1h2v22h-2zM1 11h22v2H1z"/></svg><span class="pips"></span></button>
   <button class="kn" id="k-ro" aria-label="Rakete"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1c4 4 5 8 5 12l3 5h-5l-1 4h-4l-1-4H4l3-5c0-4 1-8 5-12z"/></svg><span class="pips"></span></button>
   <button class="kn" id="k-la" aria-label="Laser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 22V9M7 9V3M17 9V3M12 5V1M4 14h16"/></svg>Laser</button>
 </div>
@@ -202,41 +229,47 @@ p{margin:0}
 .over{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,26,32,.66);padding:18px}
 .over .karte{width:min(420px,100%);max-height:100%;overflow:auto;gap:12px;border-top:7px solid var(--weiss)}
 .over h2{font-size:34px}
+@media (orientation:landscape) and (max-height:520px){#ende .karte{width:min(700px,100%);display:grid;grid-template-columns:1.1fr 1fr;grid-template-rows:auto auto 1fr;gap:6px 28px}#ende .karte>:nth-child(-n+3){grid-column:1}#e-rev{grid-column:2;grid-row:1}#ende .zwei{grid-column:2;grid-row:2/4;align-self:start;grid-template-columns:1fr;margin-top:6px}}
 #ende.sieg .karte{background:var(--mennige)}#ende.sieg p{color:var(--weiss)}#ende.sieg .btn{background:none;border-color:var(--weiss)}#ende.sieg .btn.hot{background:var(--weiss);color:#a5260f}
 .zwei{display:grid;grid-template-columns:1fr 1fr;gap:10px}.zwei .btn{padding:0 8px;font-size:16px}
 #hilfe .karte{max-width:660px;margin:14px auto 0}
-#hilfe dl{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;margin:0}
+#hilfe dl{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;margin:0}@media (max-width:480px){#hilfe dl{grid-template-columns:1fr;gap:2px}#hilfe dd{margin-bottom:12px!important}}
 #hilfe dt{font-weight:800}#hilfe dd{margin:0;color:var(--nebel)}
+#e-geld{display:grid;grid-template-columns:1fr auto;gap:3px 16px;font-size:17px;font-variant-numeric:tabular-nums}#e-geld :nth-child(even){text-align:right}#e-geld b{border-top:2px solid currentColor;padding-top:6px;margin-top:4px;font-size:20px}
 #warte{text-align:center}.dreh{width:46px;height:46px;border-radius:50%;border:5px solid var(--kante);border-top-color:var(--weiss);margin:0 auto 14px;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
 </style>
 <section class="screen scroll" id="hilfe" hidden>
   <div class="top"><button class="back" id="hilfe-back" aria-label="Zurück"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 3 6 10l7 7"/></svg></button><h2>So geht es</h2></div>
   <div class="karte"><dl>
     <dt>Lenken</dt><dd>Daumen auf eine Seite legen und nach links oder rechts schieben. Du rollst die Rohrwand hoch und bleibst dort, wo du loslässt. Gas gibt das Fahrzeug selbst.</dd>
-    <dt>Ladung</dt><dd>Raketen und Minen wiegen. Jede abgefeuerte Last hebt dein Endtempo, die rote Marke am Tempobalken rückt nach rechts.</dd>
-    <dt>Schubplatten</dt><dd>Die türkisen Pfeile geben kräftig Tempo, das nur langsam nachlässt.</dd>
-    <dt>Kurven</dt><dd>Auf der Innenseite ist der Weg kürzer.</dd>
-    <dt>Tore</dt><dd>Der Bogen darüber zeigt es an: Türkis ist offen, Gelb öffnet, Rot schließt. Wer hineinfährt, verliert fast das ganze Tempo.</dd>
-    <dt>Waffen</dt><dd>Laser gedrückt halten, er wird heiß. Die Rakete fliegt nach vorn und zieht leicht zum Ziel. Die Mine bleibt hinter dir liegen, auch für dich.</dd>
-    <dt>Sieg</dt><dd>Zuerst im Ziel oder den Gegner abschießen.</dd>
-    <dt>Tastatur</dt><dd>Pfeile oder A und D lenken, Pfeil runter bremst. Leertaste Laser, E Rakete, Q Mine, Esc Pause.</dd>
+    <dt>Ladung</dt><dd>Raketen wiegen. Jede abgefeuerte hebt dein Endtempo, die rote Marke am Tempobalken rückt nach rechts.</dd>
+    <dt>Schubplatten</dt><dd>Die türkisen Pfeile geben kräftig Tempo, das nur langsam nachlässt. Die türkisen Ringe in der Luft tun das auch.</dd>
+    <dt>Lücken</dt><dd>Vor jeder Lücke steht eine gelbe Rampe über die ganze Breite. Wer zu langsam abspringt, stürzt ab und startet dahinter neu. Nimm die Schubplatte davor mit.</dd>
+    <dt>Schanzen</dt><dd>Die schmalen gelben Keile werfen dich über Minen, Poller und Tore.</dd>
+    <dt>Item-Boxen</dt><dd>Durchfahren gibt zufällig Raketen, Reparatur, Turbo, Schutzschild oder Laserkraft.</dd>
+    <dt>Minen</dt><dd>Die roten Doppelpyramiden kosten Hülle und Tempo. Mit Laser oder Rakete schießt du sie weg.</dd>
+    <dt>Tore und Rotoren</dt><dd>Am Torbogen heißt Türkis offen, Gelb öffnet, Rot schließt. Bei Rotoren passt du zwischen die Balken.</dd>
+    <dt>Waffen</dt><dd>Laser gedrückt halten, er wird heiß. Raketen fliegen nach vorn, bessere Stufen pendeln oder verfolgen den Gegner.</dd>
+    <dt>Zerstört</dt><dd>Ist die Hülle leer, explodierst du und stehst nach gut zwei Sekunden wieder auf der Strecke.</dd>
+    <dt>Credits</dt><dd>Gibt es für den Platz, Abschüsse und weggeschossene Hindernisse. Härtere Strecken und Gegner zahlen mehr. Der Stand liegt nur auf diesem Gerät.</dd>
+    <dt>Tastatur</dt><dd>Pfeile oder A und D lenken, Pfeil runter bremst. Leertaste Laser, E Rakete, Esc Pause.</dd>
     <dt>Vollbild</dt><dd>In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Quer spielt es sich am besten.</dd>
   </dl></div>
 </section>
 <div class="over" id="pause" hidden><div class="karte"><h2>Pause</h2><p id="pause-t"></p><button class="btn hot" id="p-go">Weiterfahren</button><div class="zwei"><button class="btn" id="p-ton">Ton aus</button><button class="btn" id="p-raus">Rennen verlassen</button></div></div></div>
-<div class="over" id="ende" hidden><div class="karte"><h2 id="e-h"></h2><p id="e-t"></p><button class="btn hot" id="e-rev">Revanche</button><div class="zwei"><button class="btn" id="e-wahl">Fahrzeug</button><button class="btn" id="e-raus">Startseite</button></div></div></div>
+<div class="over" id="ende" hidden><div class="karte"><h2 id="e-h"></h2><p id="e-t"></p><div id="e-geld"></div><button class="btn hot" id="e-rev">Revanche</button><div class="zwei"><button class="btn" id="e-wahl">Werkstatt</button><button class="btn" id="e-raus">Startseite</button></div></div></div>
 <div class="over" id="warte" hidden><div><div class="dreh"></div><p id="warte-t"></p><button class="btn" id="warte-x" style="margin-top:18px">Abbrechen</button></div></div>
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
-<script src="data.js?v=1"></script>
-<script src="track.js?v=1"></script>
-<script src="sim.js?v=1"></script>
-<script src="audio.js?v=1"></script>
-<script src="render.js?v=1"></script>
-<script src="controls.js?v=1"></script>
-<script src="net.js?v=1"></script>
-<script src="main.js?v=1"></script>
+<script src="data.js?v=2"></script>
+<script src="track.js?v=2"></script>
+<script src="sim.js?v=2"></script>
+<script src="audio.js?v=2"></script>
+<script src="render.js?v=2"></script>
+<script src="controls.js?v=2"></script>
+<script src="net.js?v=2"></script>
+<script src="main.js?v=2"></script>
 </body>
 </html>

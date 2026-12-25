@@ -1,6 +1,8 @@
 # Ballast
 
-Röhrenduell für zwei Geräte (iPhone, iPad, PC) in 3D. Was man abfeuert, macht leichter und schneller.
+Röhrenrennen in 3D, allein gegen den Bot oder zu zweit auf zwei Geräten (iPhone, iPad, PC).
+Zufallsstrecken mit Lücken, Rampen, Loopings, Schrauben, Toren, Rotoren, Minen und Item-Boxen. Bewaffnet wird mit Laser und
+Raketen, jede abgefeuerte Rakete macht leichter und schneller. Credits kaufen Fahrzeuge, Motor, Laser, Raketen und Schild.
 Inspiriert vom Genre der Halfpipe-Kampfrennen der späten Neunziger. Code, Grafik, Klänge, Namen, Zahlen
 und Strecken sind eigenständig.
 
@@ -19,14 +21,16 @@ Treffer daran. Der Eröffnende würfelt die Strecke und legt den Sieger fest.
 
 | Datei | Inhalt |
 | --- | --- |
-| `data.js` | Fahrzeuge, Waffen, Physik, Bots, Licht. Hier wird das Balancing geändert |
-| `track.js` | Zufallsstrecken, Tore |
+| `data.js` | Fahrzeuge, Ausbaustufen, Preise, Credits, Item-Boxen, Physik, Bots, Streckenhärte, Licht. Hier wird das Balancing geändert |
+| `track.js` | Zufallsstrecken, Tore, Rotoren |
 | `sim.js` | Physik, Waffen, Bot, Abgleich |
 | `render.js` | 3D-Welt, Fahrzeuge, Effekte, Kamera |
 | `audio.js` | erzeugte Klänge |
 | `controls.js` | Touch und Tastatur |
 | `net.js` | Verbindung (aus Tiefenglut übernommen) |
-| `main.js` | Menüs, Anzeige, Ablauf |
+| `main.js` | Menüs, Werkstatt, Kasse, Anzeige, Ablauf |
+
+Der Spielstand (Credits, Fahrzeuge, Ausbau) liegt im Browser des jeweiligen Geräts unter `ballast-kasse`.
 
 `?strecke=123` in der Adresse fährt immer dieselbe Strecke. Ändern sich Regeln oder Strecken, `VERSION` in `data.js`
 und die `?v=`-Zahlen in `index.html` erhöhen.

@@ -1,15 +1,19 @@
 'use strict';
-/* Ablauf: Menüs, Rennstart, Anzeige und der Abgleich zwischen zwei Geräten. */
+/* Ablauf: Menüs, Werkstatt, Rennstart, Anzeige und der Abgleich zwischen zwei Geräten. */
 {
-  const $ = i => document.getElementById(i), MERK = 'ballast-1';
-  const conf = { typ: 'wiesel', runden: 3, regel: 'sieg', hilfe: true, stufe: 0, gefuehl: 'normal', hand: 'links', ton: true };
-  try { const m = JSON.parse(localStorage.getItem(MERK) || '{}'); for (const k in conf) if (typeof m[k] === typeof conf[k]) conf[k] = m[k]; } catch (e) {}
-  if (!FAHRZEUGE[conf.typ]) conf.typ = 'wiesel'; if (!BOTS[conf.stufe]) conf.stufe = 1; if (!GEFUEHL[conf.gefuehl]) conf.gefuehl = 'normal';
-  const merk = () => { try { localStorage.setItem(MERK, JSON.stringify(conf)); } catch (e) {} };
-  const OPT = { stufe: BOTS.map((b, i) => [i, b.name]), runden: [[2, '2'], [3, '3'], [5, '5']], regel: [['sieg', 'gewinnt sofort'], ['pause', 'kostet 3 Sekunden']], hilfe: [[true, 'An'], [false, 'Aus']], gefuehl: [['sanft', 'Sanft'], ['normal', 'Normal'], ['direkt', 'Direkt']], hand: [['links', 'linkem Daumen'], ['rechts', 'rechtem Daumen']] };
+  const $ = i => document.getElementById(i), MERK = 'ballast-1', KASSE = 'ballast-kasse', TEILE = Object.keys(AUSBAU);
+  const conf = { typ: 'wiesel', runden: 3, haerte: 'wild', gleich: false, hilfe: true, stufe: 0, gefuehl: 'normal', hand: 'links', ton: true };
+  /* Kasse: Credits, gekaufte Fahrzeuge, höchste gekaufte Stufe und gerade eingebaute Stufe je Teil */
+  const kasse = { geld: LOHN.start, fz: Object.keys(FAHRZEUGE).filter(k => !FAHRZEUGE[k].preis), kauf: stufen(), up: stufen() };
+  const lade = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }, sichere = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  { const m = lade(MERK); for (const k in conf) if (typeof m[k] === typeof conf[k]) conf[k] = m[k]; const q = lade(KASSE); if (Number.isFinite(q.geld)) kasse.geld = Math.max(0, Math.round(q.geld)); if (Array.isArray(q.fz)) for (const k of q.fz) if (FAHRZEUGE[k] && !kasse.fz.includes(k)) kasse.fz.push(k); kasse.kauf = stufen(q.kauf); kasse.up = stufen(q.up); for (const t of TEILE) kasse.up[t] = Math.min(kasse.up[t], kasse.kauf[t]); }
+  if (!kasse.fz.includes(conf.typ)) conf.typ = 'wiesel'; if (!BOTS[conf.stufe]) conf.stufe = 1; if (!GEFUEHL[conf.gefuehl]) conf.gefuehl = 'normal'; if (!HAERTE[conf.haerte]) conf.haerte = 'wild';
+  const merk = () => { sichere(MERK, conf); sichere(KASSE, kasse); };
+  const OPT = { stufe: BOTS.map((b, i) => [i, b.name]), haerte: Object.entries(HAERTE).map(([k, h]) => [k, h.name]), runden: [[2, '2'], [3, '3'], [5, '5']], gleich: [[false, 'Jeder seinen'], [true, 'Beide gleich']], hilfe: [[true, 'An'], [false, 'Aus']], gefuehl: [['sanft', 'Sanft'], ['normal', 'Normal'], ['direkt', 'Direkt']], hand: [['links', 'linkem Daumen'], ['rechts', 'rechtem Daumen']] };
+  const GLEICH = { motor: 2, laser: 2, rakete: 2, schild: 2 };
 
-  const welt = new Welt3D($('cv')), lenk = new Lenkung({ lenk: $('lenk'), laser: $('k-la'), rakete: $('k-ro'), mine: $('k-mi'), bremse: $('k-br') });
-  let rn = null, wo = '', modus = '', ich = 0, net = null, gegner = null, versatz = 0, bestRtt = 1e9, t0 = 0, still = false, wach = null, letzte = 0, sendT = 0, lh = 0, lhT = 0, hudT = 0, rufT = -9, urteil = null, rennNr = 0, warten = false, radarBild = null, vorVm = 0;
+  const welt = new Welt3D($('cv')), lenk = new Lenkung({ lenk: $('lenk'), laser: $('k-la'), rakete: $('k-ro'), bremse: $('k-br') });
+  let rn = null, wo = '', modus = '', ich = 0, net = null, gegner = null, versatz = 0, bestRtt = 1e9, t0 = 0, still = false, wach = null, letzte = 0, sendT = 0, lh = 0, lhT = 0, hudT = 0, urteil = null, rennNr = 0, warten = false, radarBild = null, reiter = 'fz', schau = conf.typ;
 
   /* ---------- Bildschirme ---------- */
   function zeig(w) {
@@ -17,72 +21,113 @@
     if (w === 'rennen') lenk.start(); else { lenk.stop(); Ton.still(); schlaf(); }
     if (w !== 'rennen' && modus !== 'titel') vorfuehrung();
   }
-  function vorfuehrung() { modus = 'titel'; ich = 0; rn = new Rennen(bauplan(Math.random() * 1e9 | 0), { runden: 99, regel: 'pause', autos: [{ typ: 'wiesel', art: 'bot', stufe: 1 }, { typ: 'dachs', art: 'bot', stufe: 1 }], on: ereignis }); rn.t = -0.1; welt.baue(rn, 0); }
+  const eins = l => l[Math.random() * l.length | 0], irgendwas = () => ({ typ: eins(Object.keys(FAHRZEUGE)), up: stufen({ motor: 1, laser: Math.random() * 4, rakete: Math.random() * 4, schild: 1 }) });
+  function vorfuehrung() { modus = 'titel'; ich = 0; rn = new Rennen(bauplan(Math.random() * 1e9 | 0, 'wild'), { runden: 99, autos: [{ ...irgendwas(), art: 'bot', stufe: 2 }, { ...irgendwas(), art: 'bot', stufe: 1 }], on: ereignis }); rn.t = -0.1; welt.baue(rn, 0); }
   function note(s, d) { $('note').textContent = s || ''; if (d) { const e = document.createElement('small'); e.textContent = d; $('note').append(e); } }
   async function munter() { try { wach = await navigator.wakeLock.request('screen'); } catch (e) {} } function schlaf() { try { wach && wach.release(); } catch (e) {} wach = null; }
 
+  /* ---------- Werkstatt ---------- */
+  const bilder = {}, REITER = [['fz', 'Fahrzeug'], ...TEILE.map(t => [t, AUSBAU[t].name]), ['rennen', 'Rennen']];
+  const probe = (typ, up, ro) => { const spec = FAHRZEUGE[typ]; return { spec, M: MOTOREN[up.motor], L: LASER[up.laser], W: RAKETEN[up.rakete], S: SCHILDE[up.schild], ro: ro ?? spec.v }; }, geld = n => n.toLocaleString('de-DE'), komma = n => String(Math.round(n * 10) / 10).replace('.', ',');
+  const WIRKT = {
+    motor: q => q.plus ? `+${q.plus} km/h Endtempo, Antritt +${q.acc}` : 'Läuft und läuft.',
+    laser: q => `${['Ein Strahl', 'Zwei Strahlen', 'Drei Strahlen'][q.strahl - 1]}, ${komma(q.schaden / q.takt)} Schaden je Sekunde`,
+    rakete: q => `${q.schaden} Schaden. ${{ gerade: 'Fliegt geradeaus und zieht leicht nach.', zickzack: 'Pendelt quer durchs ganze Rohr.', sucher: 'Verfolgt den Gegner.' }[q.art]}`,
+    schild: q => q.halt ? `Fängt ${q.halt} Schaden ab, wiegt ${q.kg} kg` : 'Treffer gehen direkt auf die Hülle.'
+  };
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   function wahlBauen() {
-    const vm = (s, voll) => Math.round(MOTOR * (1 - (s.leer + (voll ? s.ro * LAST.ro + s.mi * LAST.mi : 0)) / TEILER));
-    $('fz').replaceChildren(...Object.entries(FAHRZEUGE).map(([k, s]) => {
-      const b = document.createElement('button'), a = vm(s, true), z = vm(s, false), p = v => (v - 230) / 1.4; b.className = 'fz'; b.dataset.typ = k;
-      b.innerHTML = `<img alt="" src="${welt.bild(k, FARBEN.ich)}"><b>${s.name}</b><small>${s.satz}</small><div class="wert"><span>Endtempo</span><i style="--a:${p(a)}%;--b:${p(z)}%"></i><span>${a} bis ${z}</span><span>Hülle</span><i style="--b:${s.hp / 2}%"></i><span>${s.hp}</span><span>Ladung</span><i style="--b:${(s.ro + s.mi) * 13}%"></i><span>${s.ro} R, ${s.mi} M</span></div>`;
-      b.onclick = () => { conf.typ = k; Ton.init(); Ton.spiel('leicht'); wahlZeigen(); merk(); sag(); }; return b;
+    for (const k in FAHRZEUGE) bilder[k] = welt.bild(k, FARBEN.ich);
+    $('tabs').replaceChildren(...REITER.map(([k, n]) => { const b = mk('button', '', n); b.dataset.k = k; b.setAttribute('role', 'tab'); b.onclick = () => { reiter = k; schau = conf.typ; $('w-in').scrollTop = 0; wahlZeigen(); }; return b; }));
+    for (const s of document.querySelectorAll('.seg')) { const k = s.dataset.k; s.replaceChildren(...OPT[k].map(([v, n]) => { const b = mk('button', '', n); b.onclick = () => { conf[k] = v; wahlZeigen(); merk(); sag(); }; b.dataset.v = v; return b; })); }
+  }
+  function kaufen(preis, f) { Ton.init(); if (kasse.geld < preis) { Ton.spiel('nein'); $('geld').classList.remove('fehlt'); void $('geld').offsetWidth; $('geld').classList.add('fehlt'); return; } kasse.geld -= preis; f(); Ton.spiel('kauf'); merk(); wahlZeigen(); sag(); }
+  let buehneKey = '';
+  function buehne() {
+    const s = FAHRZEUGE[schau], a = probe(schau, kasse.up), v = Math.round(endtempo(a)), l = Math.round(endtempo({ ...a, ro: 0 })), hat = kasse.fz.includes(schau), key = schau + JSON.stringify(kasse.up), balken = (a, b) => `<i style="--a:${a}%;--b:${b}%"></i>`;
+    if (key !== buehneKey) { buehneKey = key; $('b-bild').src = welt.bild(schau, FARBEN.ich, kasse.up); }
+    $('b-name').textContent = s.name; $('b-satz').textContent = s.satz;
+    $('b-wert').innerHTML = `<span>Endtempo</span>${balken((v - 280) / 1.6, (l - 280) / 1.6)}<span>${v} bis ${l}</span><span>Antritt</span>${balken(0, (s.acc + a.M.acc) * 0.9)}<span>${s.acc + a.M.acc}</span><span>Hülle</span>${balken(0, s.hp / 3.2)}<span>${s.hp}</span><span>Schild</span>${balken(0, a.S.halt / 3.2)}<span>${a.S.halt}</span><span>Raketen</span>${balken(0, s.v * 14)}<span>${s.v}</span>`;
+    const k = $('b-kauf'); k.hidden = hat; $('wahl').classList.toggle('fremd', !hat); if (!hat) { k.textContent = kasse.geld >= s.preis ? `Kaufen für ${geld(s.preis)}` : `Noch ${geld(s.preis - kasse.geld)} Credits`; k.disabled = kasse.geld < s.preis; k.onclick = () => kaufen(s.preis, () => { kasse.fz.push(schau); conf.typ = schau; }); }
+  }
+  function inhalt() {
+    const w = $('w-liste'); $('opt').hidden = reiter !== 'rennen'; w.hidden = reiter === 'rennen'; if (reiter === 'rennen') return; w.className = reiter === 'fz' ? 'fzs' : 'stufen';
+    if (reiter === 'fz') w.replaceChildren(...Object.entries(FAHRZEUGE).map(([k, s]) => { const hat = kasse.fz.includes(k), b = mk('button', 'fz' + (hat ? '' : ' zu')), i = mk('img'); i.alt = ''; i.src = bilder[k]; b.append(i, mk('b', '', s.name), mk('small', '', hat ? (conf.typ === k ? 'Fährst du' : 'In der Garage') : geld(s.preis) + ' Credits')); b.dataset.typ = k; b.setAttribute('aria-pressed', schau === k); b.onclick = () => { Ton.init(); Ton.spiel('leicht'); schau = k; if (hat) { conf.typ = k; merk(); sag(); } wahlZeigen(); }; return b; }));
+    else w.replaceChildren(...AUSBAU[reiter].liste.map((q, i) => {
+      const t = reiter, hat = i <= kasse.kauf[t], drin = kasse.up[t] === i, dran = i === kasse.kauf[t] + 1, b = mk('button', 'st' + (drin ? ' drin' : dran ? (kasse.geld >= PREIS[i] ? ' dran' : '') : hat ? '' : ' zu')), l = mk('span'); if (LASER.includes(q)) b.style.setProperty('--f', q.farbe); l.append(mk('b', '', q.name), mk('small', '', WIRKT[t](q)));
+      b.append(l, mk('em', '', drin ? 'Eingebaut' : hat ? 'Einbauen' : dran ? geld(PREIS[i]) : geld(PREIS[i]))); b.dataset.i = i; b.disabled = !hat && !dran; b.onclick = () => { if (hat) { Ton.init(); Ton.spiel('leicht'); kasse.up[t] = i; merk(); wahlZeigen(); sag(); } else kaufen(PREIS[i], () => { kasse.kauf[t] = kasse.up[t] = i; }); }; return b;
     }));
-    for (const s of document.querySelectorAll('.seg')) { const k = s.dataset.k; s.replaceChildren(...OPT[k].map(([v, n]) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { conf[k] = v; wahlZeigen(); merk(); sag(); }; b.dataset.v = v; return b; })); }
   }
+  const ausbau = up => TEILE.reduce((n, t) => n + up[t], 0);
   function wahlZeigen() {
-    for (const b of $('fz').children) b.setAttribute('aria-pressed', b.dataset.typ === conf.typ); for (const s of document.querySelectorAll('.seg')) for (const b of s.children) b.setAttribute('aria-pressed', b.dataset.v === String(conf[s.dataset.k]));
+    for (const s of document.querySelectorAll('.seg')) for (const b of s.children) b.setAttribute('aria-pressed', b.dataset.v === String(conf[s.dataset.k])); for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.k === reiter);
     lenk.w = GEFUEHL[conf.gefuehl]; document.body.classList.toggle('tausch', conf.hand === 'rechts'); Ton.an = conf.ton; $('b-ton').textContent = $('p-ton').textContent = conf.ton ? 'Ton aus' : 'Ton an';
-    const g = net && net.role === 'gast'; $('wahl').classList.toggle('gast', !!g); $('o-stufe').hidden = !!net; $('mate').textContent = net ? (gegner && net.up ? 'Verbunden. Gegner fährt ' + FAHRZEUGE[gegner.typ].name : 'Gegner fehlt') : '';
-    $('los').disabled = !!net && (g || !net.up || !gegner || warten); $('los').textContent = net ? (g ? 'Das andere Gerät startet' : warten ? 'Strecke wird gebaut …' : 'Rennen starten') : 'Los';
+    $('geld').textContent = geld(kasse.geld) + ' Credits'; buehne(); inhalt();
+    const g = net && net.role === 'gast'; $('wahl').classList.toggle('gast', !!g); $('o-stufe').hidden = !!net; $('o-gleich').hidden = !net; $('mate').hidden = !net; $('mate').textContent = net ? (gegner && net.up ? `Gegner: ${FAHRZEUGE[gegner.typ].name}, Ausbau ${ausbau(gegner.up)} von 16` : 'Gegner fehlt') : '';
+    $('los').disabled = !!net && (g || !net.up || !gegner || warten); $('los').textContent = net ? (g ? 'Das andere Gerät startet' : warten ? 'Strecke wird gebaut …' : 'Rennen starten') : schau !== conf.typ ? 'Los mit ' + FAHRZEUGE[conf.typ].name : 'Los';
   }
-  function wahl() { zeig('wahl'); wahlZeigen(); }
+  function wahl() { zeig('wahl'); schau = conf.typ; wahlZeigen(); }
 
   /* ---------- Rennen ---------- */
   function rennen(plan, autos, o) {
-    rn = new Rennen(plan, { ...o, autos, on: ereignis }); rn.netz = modus === 'duo'; welt.baue(rn, ich); radarMalen(); urteil = null; still = false; lh = 0; hudT = 0; vorVm = 0; rufT = -9; $('plus').classList.remove('an'); $('blitz').style.opacity = 0; zeig('rennen'); munter(); letzte = performance.now();
+    rn = new Rennen(plan, { ...o, autos, on: ereignis }); rn.netz = modus === 'duo'; welt.baue(rn, ich); radarMalen(); urteil = null; still = false; lh = 0; hudT = 0; aktivK = ''; $('plus').classList.remove('an'); $('blitz').style.opacity = 0; zeig('rennen'); munter(); letzte = performance.now();
   }
-  function solo() { modus = 'solo'; ich = 0; rennen(bauplan(wurf()), [{ typ: conf.typ, art: 'ich' }, { typ: conf.typ === 'wiesel' ? 'dachs' : 'wiesel', art: 'bot', stufe: conf.stufe }], { runden: conf.runden, regel: conf.regel, hilfe: conf.hilfe }); }
+  const regeln = () => ({ runden: conf.runden, haerte: conf.haerte, gleich: conf.gleich, hilfe: conf.hilfe }), meins = () => ({ typ: conf.typ, up: { ...kasse.up } });
+  function solo() {
+    modus = 'solo'; ich = 0; const n = conf.stufe - 1, up = {}; for (const t of TEILE) up[t] = kasse.up[t] + n + (Math.random() < 0.3 ? 1 : 0); /* der Bot hält beim Ausbau ungefähr mit */
+    rennen(bauplan(wurf(), conf.haerte), [{ ...meins(), art: 'ich' }, { typ: eins(Object.keys(FAHRZEUGE).filter(k => k !== conf.typ)), up: stufen(up), art: 'bot', stufe: conf.stufe }], { runden: conf.runden, hilfe: conf.hilfe });
+  }
   function eroeffnen() { /* nur der Host würfelt, das andere Gerät bekommt den fertigen Plan */
-    if (!net || net.role !== 'host' || !net.up || !gegner || warten) return; warten = true; const plan = bauplan(wurf()), o = { runden: conf.runden, regel: conf.regel, hilfe: conf.hilfe }, nr = ++rennNr;
-    net.ctl({ k: 'plan', nr, plan, o, typen: [conf.typ, gegner.typ] }); modus = 'duo'; ich = 0; rennen(plan, [{ typ: conf.typ, art: 'ich' }, { typ: gegner.typ, art: 'fern' }], o); t0 = Infinity; ruf('Warte …', 1);
+    if (!net || net.role !== 'host' || !net.up || !gegner || warten) return; warten = true; const plan = bauplan(wurf(), conf.haerte), o = regeln(), nr = ++rennNr, autos = [meins(), gegner].map(a => ({ typ: a.typ, up: o.gleich ? GLEICH : a.up }));
+    net.ctl({ k: 'plan', nr, plan, o, autos }); modus = 'duo'; ich = 0; rennen(plan, [{ ...autos[0], art: 'ich' }, { ...autos[1], art: 'fern' }], o); t0 = Infinity; ruf('Warte …', 1);
   }
   const wurf = () => { const s = +new URLSearchParams(location.search).get('strecke'); return s > 0 ? s : Math.random() * 1e9 | 0; }; /* ?strecke=123 fährt eine feste Strecke */
   const jetzt = () => Date.now() + versatz;
-  const auto = i => rn.cars[i];
+  const melde = (l, o, w) => { if (rn.netz) net.ctl({ k: 'weg', l, i: rn.tr[l].indexOf(o), w }); };
 
+  const BOXRUF = { ro: 'Raketen', hp: 'Repariert', schild: 'Schutzschild', turbo: 'Turbo', power: 'Laserkraft' };
   function ereignis(k, e) {
-    const mein = modus !== 'titel' && e.c && e.c.i === ich, laut = modus === 'titel' ? 0 : 1, nah = c => { if (!laut || !rn) return 0; const d = Math.abs(rn.tr.weg(rn.s(rn.cars[ich]), rn.s(c))); return d < 260 ? 1 - d / 300 : 0; }, wegS = s => { if (!laut || !rn) return 0; const d = Math.abs(rn.tr.weg(rn.s(rn.cars[ich]), s)); return d < 260 ? 1 - d / 300 : 0; };
-    if (!rn) return;
-    if (k === 'laser') { welt.laser(e.c, e.g); Ton.spiel('laser', mein ? 0.7 : nah(e.c) * 0.5); if (mein && e.g < WAFFEN.laser.weit) Ton.spiel('treffer', 0.7); }
-    else if (k === 'lasertreffer') lh += e.n;
-    else if (k === 'schub') { Ton.spiel('schub', mein ? 1 : nah(e.c) * 0.5); }
+    if (!rn) return; const laut = modus === 'titel' ? 0 : 1, mein = !!laut && !!e.c && e.c.i === ich, wegS = s => { if (!laut) return 0; const d = Math.abs(rn.tr.weg(rn.s(rn.cars[ich]), s)); return d < 260 ? 1 - d / 300 : 0; }, hoer = (n, a = 1, b = 0.5) => Ton.spiel(n, mein ? a : (e.c ? wegS(rn.s(e.c)) : 0) * b);
+    if (k === 'laser') { welt.schuss(e.c, e.g, e.hit); hoer('laser', 0.7); if (mein && e.hit) Ton.spiel('treffer', 0.7); }
+    else if (k === 'lasertreffer') { lh += e.n; if (e.o.sh > 0 || e.o.schild > 0) welt.schildBlitz(e.o); }
+    else if (k === 'schub') hoer('schub', e.ring ? 1.2 : 1);
     else if (k === 'schleif') { if (mein) Ton.spiel('schleif'); if (Math.random() < 0.3) welt.spritz(rn.s(e.c), e.c.th, 1, '#fff0b8', 8, 0.35, 0.3, 0, PHY.R - 0.6, e.c.v / 4); }
     else if (k === 'stups') { if (mein) { Ton.spiel('stups'); welt.rueck(0.3); } }
     else if (k === 'heiss') { if (mein) Ton.spiel('heiss'); }
-    else if (k === 'rakete') { Ton.spiel('rakete', e.r.von === ich ? 1 : 0.6 * laut); if (e.r.von === ich) { leichter(LAST.ro); if (rn.netz) net.ctl({ k: 'ra', r: e.r }); } else if (laut) ruf('Rakete!', 0.7); }
-    else if (k === 'mine') { Ton.spiel('mine', e.m.von === ich ? 1 : 0.4 * laut); if (e.m.von === ich) { leichter(LAST.mi); if (rn.netz) net.ctl({ k: 'mi', m: e.m }); } }
-    else if (k === 'knall') { welt.knall(e.s, e.th, e.c ? e.c.v / 5 : 0); Ton.spiel('knall', Math.max(mein ? 1 : 0, wegS(e.s))); if (mein) welt.rueck(1.3); if (rn.netz && mein) net.ctl({ k: 'kn', was: e.was, id: e.id, s: e.s, th: e.th }); else if (laut && !mein && !rn.netz) ruf('Treffer!', 0.7); }
-    else if (k === 'puff') { welt.knall(e.s, e.th); Ton.spiel('knall', wegS(e.s) * 0.5); }
-    else if (k === 'poller') { welt.pollerWeg(e.o); welt.spritz(e.o.s, e.o.th, 12, '#ffd02e', 14, 0.7, 0.8, 0, PHY.R - 2, e.c.v / 4); Ton.spiel('poller', mein ? 1 : nah(e.c)); if (rn.netz && mein) net.ctl({ k: 'po', i: rn.tr.poller.indexOf(e.o) }); }
-    else if (k === 'schaden') { if (mein) { $('blitz').style.opacity = e.was === 'laser' ? 0.35 : 0.9; if (e.was === 'laser') Ton.spiel('treffer', 0.8); else welt.rueck(e.was === 'tor' ? 1.4 : 0.8); if (e.was === 'tor') Ton.spiel('tor'); } else if (e.was === 'tor') Ton.spiel('tor', nah(e.c) * 0.7); if (e.was === 'tor') welt.spritz(rn.s(e.c), e.c.th, 14, '#ffffff', 16, 0.6, 0.5, 0, undefined, e.c.v / 5); }
-    else if (k === 'wrack') { wrackBild(e.c); if (mein && rn.regel === 'pause') ruf('Wrack', 1.2); if (rn.netz && mein) { net.ctl({ k: 'wr', t: rn.t }); if (net.role === 'host') richter(1, rn.t, 'wrack'); } }
-    else if (k === 'ziel') { if (rn.netz && mein) { net.ctl({ k: 'fin', t: e.c.fin }); if (net.role === 'host') richter(0, e.c.fin, 'ziel'); } }
-    else if (k === 'ende') { if (modus === 'titel') return; setTimeout(schlussbild, e.wie === 'wrack' ? 1700 : 1100); ruf(e.sieger === ich ? 'Sieg' : 'Niederlage', 1.6); Ton.spiel(e.sieger === ich ? 'sieg' : 'aus'); }
+    else if (k === 'sprung') hoer('sprung', e.gross ? 1.2 : 0.9);
+    else if (k === 'landung') { hoer('landung', clamp(e.hart / 18, 0.4, 1.2)); if (mein && e.hart > 8) welt.rueck(clamp(e.hart / 26, 0.2, 0.9)); welt.spritz(rn.s(e.c), e.c.th, 8, '#dfe8e6', 9, 0.6, 0.4, 1, PHY.R - 0.5, e.c.v / 5); }
+    else if (k === 'sturz') { hoer('sturz', 1); if (mein) ruf('Abgestürzt', 1.3); }
+    else if (k === 'zurueck') { hoer('zurueck', 1); welt.spritz(rn.s(e.c), e.c.th, 14, '#7fe6ff', 9, 0.7, 0.5, 0); }
+    else if (k === 'box') { hoer('box', 1); welt.spritz(e.o.s, e.o.th, 14, '#ffd02e', 12, 0.6, 0.6, 0, PHY.R - 2, e.c.v / 4); if (mein) { ruf(BOXRUF[e.b.k], 0.9, true); if (e.b.k === 'turbo') Ton.spiel('turbo'); if (e.b.k === 'schild') Ton.spiel('schild'); melde('box', e.o); } }
+    else if (k === 'mine') { welt.knall(e.o.s, e.o.th, e.c.v / 5); hoer('mine', 1, 0.8); if (mein) { welt.rueck(1.3); melde('mine', e.o); } }
+    else if (k === 'zerschuss') { const m = e.o.k === 'mine'; if (m) welt.knall(e.o.s, e.o.th); else { welt.pollerWeg(e.o); welt.spritz(e.o.s, e.o.th, 12, '#ffd02e', 14, 0.7, 0.8, 0, PHY.R - 2); } Ton.spiel(m ? 'mine' : 'poller', wegS(e.o.s) * 0.8); if (mein) melde(e.o.k, e.o, 's'); }
+    else if (k === 'poller') { welt.pollerWeg(e.o); welt.spritz(e.o.s, e.o.th, 12, '#ffd02e', 14, 0.7, 0.8, 0, PHY.R - 2, e.c.v / 4); hoer('poller', 1, 1); if (mein) melde('poller', e.o); }
+    else if (k === 'rakete') { Ton.spiel('rakete', e.r.von === ich ? laut : 0.6 * laut); if (e.r.von === ich) { leichter(rn.cars[ich].W.kg); if (rn.netz) net.ctl({ k: 'ra', r: e.r }); } else ruf('Rakete!', 0.7); }
+    else if (k === 'knall') { welt.knall(e.s, e.th, e.c ? e.c.v / 5 : 0); Ton.spiel('knall', Math.max(mein ? 1 : 0, wegS(e.s))); if (mein) { welt.rueck(1.3); if (rn.netz) net.ctl({ k: 'kn', id: e.id, s: e.s, th: e.th }); } else if (e.c) ruf('Treffer!', 0.7); }
+    else if (k === 'puff') { welt.knall(e.s, e.th); Ton.spiel('knall', wegS(e.s) * 0.5); if (rn.netz && e.eigen) net.ctl({ k: 'pf', id: e.id }); }
+    else if (k === 'schaden') schadenBild(e, mein, hoer);
+    else if (k === 'wrack') { wrackBild(e.c); if (mein) { ruf('Zerstört', 1.6); if (rn.netz) net.ctl({ k: 'wr', von: e.c.letzter === 'gegner' }); } else if (e.c.letzter === 'gegner') setTimeout(ruf, 420, 'Abschuss!', 1.1); }
+    else if (k === 'ziel') { if (rn.netz && mein) { net.ctl({ k: 'fin', t: e.c.fin }); if (net.role === 'host') richter(0, e.c.fin); } }
+    else if (k === 'ende') { if (!laut) return; setTimeout(schlussbild, 1100); ruf(e.sieger === ich ? 'Sieg' : 'Niederlage', 1.6); Ton.spiel(e.sieger === ich ? 'sieg' : 'aus'); }
   }
-  function wrackBild(c) { const s = rn.s(c); welt.knall(s, c.th, c.v / 6); welt.knall(s + 2, c.th, c.v / 4); if (modus !== 'titel') { Ton.spiel('knall'); welt.rueck(c.i === ich ? 1.8 : 0.7); } }
-  function leichter(n) { if (modus === 'titel') return; const p = $('plus'); p.textContent = '+' + Math.round(MOTOR * n / TEILER) + ' km/h leichter'; p.classList.remove('an'); void p.offsetWidth; p.classList.add('an'); Ton.spiel('leicht'); }
-  function ruf(s, l = 0.9) { if (modus === 'titel') return; const r = $('ruf'); r.textContent = s; r.style.animationDuration = l + 's'; r.classList.remove('an'); void r.offsetWidth; r.classList.add('an'); }
+  function schadenBild(e, mein, hoer) {
+    const c = e.c, fest = e.was === 'tor'; if (e.schild || c.sh > 0) { welt.schildBlitz(c); if (mein) Ton.spiel('schild', e.was === 'laser' ? 0.6 : 1); } if (fest) { hoer('tor', 1, 0.7); welt.spritz(rn.s(c), c.th, 14, '#ffffff', 16, 0.6, 0.5, 0, PHY.R - 1.2 - c.y, c.v / 5); }
+    if (!mein) return; const leicht = e.was === 'laser' || e.was === 'dorn'; if (!e.schild) $('blitz').style.opacity = leicht ? 0.35 : 0.9; if (leicht) Ton.spiel('treffer', 0.8); else welt.rueck(fest ? 1.4 : 0.8);
+  }
+  function wrackBild(c) { welt.explosion(rn.s(c), c.th, c.y, c.v / 5, c.i === welt.eigen ? FARBEN.ich : FARBEN.er); if (modus !== 'titel') { Ton.spiel('wrack', c.i === ich ? 1 : 0.8); welt.rueck(c.i === ich ? 2 : 0.8); } }
+  function leichter(kg) { if (modus === 'titel') return; const p = $('plus'), a = rn.cars[ich]; p.textContent = '+' + Math.round(((a.spec.motor || MOTOR) + a.M.plus) * kg / TEILER) + ' km/h leichter'; p.classList.remove('an'); void p.offsetWidth; p.classList.add('an'); Ton.spiel('leicht'); }
+  function ruf(s, l = 0.9, klein = false) { if (modus === 'titel') return; const r = $('ruf'); r.textContent = s; r.classList.toggle('klein', klein); r.style.animationDuration = l + 's'; r.classList.remove('an'); void r.offsetWidth; r.classList.add('an'); }
 
-  /* Der Host wartet kurz, ob das andere Ereignis früher war, und legt dann den Sieger fest */
-  function richter(sieger, t, wie) {
-    if (wie === 'wrack' && rn.regel !== 'sieg') return; if (!urteil) { const u = urteil = { sieger, t, wie }, R = rn; setTimeout(() => { if (rn !== R || R.ende) return; R.schluss(R.cars[u.sieger], u.wie); net && net.ctl({ k: 'ende', sieger: u.sieger, wie: u.wie, d: R.ende.d }); }, 450); } else if (t < urteil.t) Object.assign(urteil, { sieger, t, wie });
+  /* Der Host wartet kurz, ob das andere Gerät früher im Ziel war, und legt dann den Sieger fest */
+  function richter(sieger, t) {
+    if (!urteil) { const u = urteil = { sieger, t }, R = rn; setTimeout(() => { if (rn !== R || R.ende) return; R.schluss(R.cars[u.sieger], 'ziel'); net && net.ctl({ k: 'ende', sieger: u.sieger, d: R.ende.d }); }, 450); } else if (t < urteil.t) Object.assign(urteil, { sieger, t });
   }
+  function lohn(sieg) { const a = rn.cars[ich], H = HAERTE[rn.plan.stufe] || HAERTE.wild, f = H.mal * (modus === 'duo' ? LOHN.duo : LOHN.bot[conf.stufe]) * rn.runden / 3, z = [[sieg ? 'Sieg' : 'Zweiter Platz', LOHN.platz[sieg ? 0 : 1]], [a.abschuss === 1 ? '1 Abschuss' : a.abschuss + ' Abschüsse', a.abschuss * LOHN.abschuss], [a.weggeschossen === 1 ? '1 Hindernis' : a.weggeschossen + ' Hindernisse', a.weggeschossen * LOHN.hindernis]].map(([n, v]) => [n, Math.round(v * f)]).filter(q => q[1]); return { z, n: z.reduce((s, q) => s + q[1], 0) }; }
   function schlussbild() {
-    if (wo !== 'rennen' || !rn || !rn.ende) return; const e = rn.ende, sieg = e.sieger === ich, a = rn.cars[ich], z = s => { const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(1).padStart(4, '0').replace('.', ','); };
-    $('ende').classList.toggle('sieg', sieg); $('e-h').textContent = sieg ? 'Gewonnen' : 'Verloren'; const d = Math.round(e.d);
-    $('e-t').textContent = e.wie === 'wrack' ? (sieg ? 'Du hast den Gegner abgeschossen.' : 'Dein Fahrzeug wurde abgeschossen.') : (sieg ? `Zeit ${z(a.fin ?? e.t)}, Vorsprung ${d} Meter.` : `Dir fehlten ${d} Meter.`);
-    $('e-rev').textContent = 'Revanche'; $('e-rev').disabled = false; $('ende').hidden = false; $('pause').hidden = true; lenk.stop(); Ton.still(); warten = false;
+    if (wo !== 'rennen' || !rn || !rn.ende || rn.bezahlt) return; rn.bezahlt = true; const e = rn.ende, sieg = e.sieger === ich, a = rn.cars[ich], zeit = s => { const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(1).padStart(4, '0').replace('.', ','); }, L = lohn(sieg), d = Math.round(e.d);
+    kasse.geld += L.n; merk(); $('ende').classList.toggle('sieg', sieg); $('e-h').textContent = sieg ? 'Gewonnen' : 'Verloren'; $('e-t').textContent = sieg ? `Zeit ${zeit(a.fin ?? e.t)}, Vorsprung ${d} Meter.` : `Dir fehlten ${d} Meter.`;
+    $('e-geld').replaceChildren(...L.z.flatMap(([n, v]) => [mk('span', '', n), mk('span', '', '+' + geld(v))]), mk('b', '', 'Credits'), mk('b', '', geld(kasse.geld)));
+    $('e-rev').textContent = modus === 'duo' ? 'Revanche' : 'Nächstes Rennen'; $('e-rev').disabled = false; $('ende').hidden = false; $('pause').hidden = true; lenk.stop(); Ton.still(); warten = false;
   }
 
   /* ---------- Verbindung ---------- */
@@ -93,40 +138,40 @@
     if (typeof Peer === 'undefined') { note('Der Verbindungsteil fehlt. Lade die Seite neu.'); return; }
     trenne(); bestRtt = 1e9; net = new Net(netz); note(rolle === 'host' ? 'Öffne das Rennen …' : 'Suche das Rennen …'); $('pick').hidden = true; if (rolle === 'host') net.host(Net.code()); else net.join(code);
   }
-  const sag = () => { if (net && net.up) net.ctl({ k: 'wahl', typ: conf.typ, ...(net.role === 'host' ? { o: { runden: conf.runden, regel: conf.regel, hilfe: conf.hilfe } } : {}) }); };
+  const sag = () => { if (net && net.up) net.ctl({ k: 'wahl', ...meins(), ...(net.role === 'host' ? { o: regeln() } : {}) }); };
   const uhr = () => { if (net && net.up && net.role === 'gast') net.ctl({ k: 'uhr', a: Date.now() }); };
 
   function netz(k, m) {
     if (!net) return;
     if (k === 'raum') { const q = qrcode(0, 'M'); q.addData(link()); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('code').textContent = m; $('raum').hidden = false; note('Warte auf das andere Gerät …'); }
     else if (k === 'stufe') { if (wo === 'duo') note(m); } else if (k === 'technik') { if (wo === 'duo') note('Baue die Direktverbindung auf …', m); }
-    else if (k === 'da') { $('warte').hidden = true; net.ctl({ k: 'hallo', v: VERSION, typ: conf.typ }); sag(); for (let i = 0; i < 7; i++) setTimeout(uhr, 60 + i * 140); if (wo === 'duo') { Ton.spiel('runde'); wahl(); } else wahlZeigen(); }
+    else if (k === 'da') { $('warte').hidden = true; net.ctl({ k: 'hallo', v: VERSION, ...meins() }); sag(); for (let i = 0; i < 7; i++) setTimeout(uhr, 60 + i * 140); if (wo === 'duo') { Ton.spiel('runde'); wahl(); } else wahlZeigen(); }
     else if (k === 'weg') { wahlZeigen(); if (wo === 'rennen' && !rn.ende) { $('warte-t').textContent = 'Verbindung unterbrochen. Ich versuche es weiter …'; $('warte').hidden = false; } }
     else if (k === 'fehler') { const s = m; trenne(); $('warte').hidden = true; zeig('duo'); note(s); }
     else if (k === 'msg') botschaft(m);
   }
-  const zahl = (...a) => a.every(Number.isFinite);
+  const zahl = (...a) => a.every(Number.isFinite), pruef = a => ({ typ: a && FAHRZEUGE[a.typ] ? a.typ : 'wiesel', up: stufen(a && a.up) });
   function botschaft(m) {
     const er = rn && rn.netz ? rn.cars[1 - ich] : null, laeuft = er && !rn.ende;
     switch (m.k) {
-      case 'hallo': if (m.v !== VERSION) { const s = m.v > VERSION ? 'Dieses Gerät hat eine ältere Version. Lade die Seite neu.' : 'Das andere Gerät hat eine ältere Version. Lade dort die Seite neu.'; trenne(); zeig('duo'); note(s); return; } gegner = { typ: FAHRZEUGE[m.typ] ? m.typ : 'wiesel' }; wahlZeigen(); break;
-      case 'wahl': if (FAHRZEUGE[m.typ]) gegner = { typ: m.typ }; if (m.o && net.role === 'gast') { if ([2, 3, 5].includes(m.o.runden)) conf.runden = m.o.runden; conf.regel = m.o.regel === 'pause' ? 'pause' : 'sieg'; conf.hilfe = !!m.o.hilfe; } wahlZeigen(); break;
+      case 'hallo': if (m.v !== VERSION) { const s = m.v > VERSION ? 'Dieses Gerät hat eine ältere Version. Lade die Seite neu.' : 'Das andere Gerät hat eine ältere Version. Lade dort die Seite neu.'; trenne(); zeig('duo'); note(s); return; } gegner = pruef(m); wahlZeigen(); break;
+      case 'wahl': gegner = pruef(m); if (m.o && net.role === 'gast') { if ([2, 3, 5].includes(m.o.runden)) conf.runden = m.o.runden; if (HAERTE[m.o.haerte]) conf.haerte = m.o.haerte; conf.gleich = !!m.o.gleich; conf.hilfe = !!m.o.hilfe; } wahlZeigen(); break;
       case 'uhr': if (zahl(m.a)) net.ctl({ k: 'uhr2', a: m.a, b: Date.now() }); break;
       case 'uhr2': { if (!zahl(m.a, m.b)) break; const r = Date.now() - m.a; if (r < bestRtt) { bestRtt = r; versatz = m.b + r / 2 - Date.now(); } break; }
-      case 'plan': { if (net.role !== 'gast' || !m.plan || !Array.isArray(m.plan.pts) || !Array.isArray(m.plan.plan)) break; rennNr = m.nr; modus = 'duo'; ich = 1; const ty = m.typen.map(t => FAHRZEUGE[t] ? t : 'wiesel'); rennen(m.plan, [{ typ: ty[0], art: 'fern' }, { typ: ty[1], art: 'ich' }], m.o); t0 = Infinity; ruf('Gleich geht es los', 1.4); for (let i = 0; i < 4; i++) setTimeout(uhr, i * 90); setTimeout(() => net && net.ctl({ k: 'bereit', nr: m.nr }), 420); break; }
+      case 'plan': { if (net.role !== 'gast' || !m.plan || !Array.isArray(m.plan.pts) || !Array.isArray(m.plan.plan) || !Array.isArray(m.autos)) break; rennNr = m.nr; modus = 'duo'; ich = 1; rennen(m.plan, [{ ...pruef(m.autos[0]), art: 'fern' }, { ...pruef(m.autos[1]), art: 'ich' }], m.o); t0 = Infinity; ruf('Gleich geht es los', 1.4); for (let i = 0; i < 4; i++) setTimeout(uhr, i * 90); setTimeout(() => net && net.ctl({ k: 'bereit', nr: m.nr }), 420); break; }
       case 'bereit': if (net.role === 'host' && m.nr === rennNr) { t0 = Date.now() + 3900; net.ctl({ k: 'los', nr: rennNr, t0 }); warten = false; } break;
       case 'los': if (m.nr === rennNr && zahl(m.t0)) t0 = m.t0; break;
-      case 's': if (er) { const w = er.wrack > 0; rn.empfang(er, m); if (!w && er.wrack > 0) wrackBild(er); } break;
-      case 'ra': if (laeuft && m.r && zahl(m.r.d, m.r.th, m.r.v, m.r.t)) { const r = { id: String(m.r.id), von: er.i, d: m.r.d + clamp(rn.t - m.r.t, 0, 0.5) * m.r.v / 3.6, th: m.r.th, v: Math.min(m.r.v, 1100), t: m.r.t }; rn.rakete(r); } break;
-      case 'mi': if (laeuft && m.m && zahl(m.m.s, m.m.th, m.m.t) && rn.mn.length < 40) rn.mine({ id: String(m.m.id), von: er.i, s: m.m.s, th: m.m.th, t: m.m.t }); break;
-      case 'kn': if (er && zahl(m.s, m.th)) { const l = m.was === 'ra' ? rn.ra : rn.mn, i = l.findIndex(x => x.id === m.id), von = m.id && String(m.id)[0] === String(ich); if (i >= 0) l.splice(i, 1); ereignis('knall', { s: m.s, th: m.th }); if (von) ruf('Treffer!', 0.7); } break;
-      case 'po': if (er) { const o = rn.tr.poller[m.i]; if (o && !rn.weg.has(o)) { rn.weg.add(o); ereignis('poller', { c: er, o }); } } break;
-      case 'lh': if (laeuft && zahl(m.n)) rn.schaden(rn.cars[ich], clamp(m.n, 0, 6), 'laser'); break;
-      case 'wr': if (er && net.role === 'host') richter(0, m.t, 'wrack'); break;
-      case 'fin': if (er && zahl(m.t)) { er.fin = m.t; if (net.role === 'host') richter(1, m.t, 'ziel'); } break;
-      case 'ende': if (er && !rn.ende && (m.sieger === 0 || m.sieger === 1)) rn.schluss(rn.cars[m.sieger], m.wie === 'wrack' ? 'wrack' : 'ziel', zahl(m.d) ? m.d : undefined); break;
+      case 's': if (er) { const w = er.wrack > 0, st = er.sturz > 0, l = er.luft; rn.empfang(er, m); if (!w && er.wrack > 0) wrackBild(er); if (w && !(er.wrack > 0) || st && !(er.sturz > 0)) ereignis('zurueck', { c: er }); if (!st && er.sturz > 0) ereignis('sturz', { c: er }); if (!l && er.luft) ereignis('sprung', { c: er }); if (l && !er.luft && !er.sturz && !er.wrack) ereignis('landung', { c: er, hart: 12 }); } break;
+      case 'ra': if (laeuft && m.r && zahl(m.r.d, m.r.th, m.r.v, m.r.t, m.r.y) && rn.ra.length < 40) { const r = { id: String(m.r.id), st: clamp(m.r.st | 0, 0, 4), von: er.i, d: m.r.d + clamp(rn.t - m.r.t, 0, 0.5) * m.r.v / 3.6, th: m.r.th, y: clamp(m.r.y, 0, 20), v: Math.min(m.r.v, 1300), t: m.r.t }; rn.rakete(r); } break;
+      case 'kn': if (er && zahl(m.s, m.th)) { rn.ra = rn.ra.filter(x => x.id !== m.id); ereignis('knall', { s: m.s, th: m.th }); ruf('Treffer!', 0.7); } break;
+      case 'pf': if (er) { const r = rn.ra.find(x => x.id === m.id && x.von === er.i); if (r) { rn.ra.splice(rn.ra.indexOf(r), 1); ereignis('puff', { s: rn.tr.mod(r.d), th: r.th }); } } break;
+      case 'weg': { if (!er || !['box', 'mine', 'poller'].includes(m.l)) break; const o = rn.tr[m.l][m.i]; if (!o) break; if (m.l === 'box') { rn.zu.set(o, rn.t + BOXWERT.wieder); welt.spritz(o.s, o.th, 14, '#ffd02e', 12, 0.6, 0.6, 0, PHY.R - 2); } else if (m.l === 'poller' && rn.weg.has(o)) break; else if (m.w === 's') rn.zerschuss(null, o, rn.t); else if (m.l === 'mine') { rn.zu.set(o, rn.t + MINE.wieder); ereignis('mine', { c: er, o }); } else { rn.weg.add(o); ereignis('poller', { c: er, o }); } break; }
+      case 'lh': if (laeuft && zahl(m.n)) rn.schaden(rn.cars[ich], clamp(m.n, 0, 12), 'laser'); break;
+      case 'wr': if (er && m.von) { rn.cars[ich].abschuss++; setTimeout(ruf, 420, 'Abschuss!', 1.1); } break;
+      case 'fin': if (er && zahl(m.t)) { er.fin = m.t; if (net.role === 'host') richter(1, m.t); } break;
+      case 'ende': if (er && !rn.ende && (m.sieger === 0 || m.sieger === 1)) rn.schluss(rn.cars[m.sieger], 'ziel', zahl(m.d) ? m.d : undefined); break;
       case 'rev': if (net.role === 'host' && (!rn.netz || rn.ende || wo !== 'rennen')) eroeffnen(); break;
-      case 'raus': if (wo === 'rennen') { wahl(); $('mate').textContent = 'Der Gegner hat das Rennen verlassen'; } warten = false; break;
+      case 'raus': if (wo === 'rennen') { wahl(); $('mate').textContent = 'Der Gegner ist in der Werkstatt'; } warten = false; break;
       case 'voll': { trenne(); zeig('duo'); note('In diesem Rennen sind schon zwei Geräte.'); break; }
       case 'tschuess': { trenne(); zeig('duo'); note('Das andere Gerät hat das Spiel verlassen.'); break; }
     }
@@ -136,25 +181,28 @@
   function radarMalen() {
     const c = $('radar'), q = Math.min(3, devicePixelRatio || 1), W = 98; c.width = c.height = W * q; const P = rn.tr.C, xs = P.map(p => p[0]), zs = P.map(p => p[2]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), k = (W - 22) / Math.max(x1 - x0, z1 - z0), f = p => [W / 2 + (p[0] - (x0 + x1) / 2) * k, W / 2 + (p[2] - (z0 + z1) / 2) * k];
     const b = document.createElement('canvas'); b.width = b.height = W * q; const x = b.getContext('2d'); x.scale(q, q); x.fillStyle = 'rgba(9,38,46,.66)'; x.beginPath(); x.roundRect ? x.roundRect(0, 0, W, W, 5) : x.rect(0, 0, W, W); x.fill(); x.lineJoin = 'round';
-    for (const [w, s] of [[5, 'rgba(6,26,32,.8)'], [2.6, '#f4f8f6']]) { x.lineWidth = w; x.strokeStyle = s; x.beginPath(); P.forEach((p, i) => { const [a, c] = f(p); i ? x.lineTo(a, c) : x.moveTo(a, c); }); x.closePath(); x.stroke(); }
+    for (const [w, s] of [[5, 'rgba(6,26,32,.8)'], [2.6, '#f4f8f6']]) { x.lineWidth = w; x.strokeStyle = s; x.beginPath(); let an = false; for (let i = 0; i <= P.length; i++) { const [a, c] = f(P[i % P.length]); if (rn.tr.loch((i % P.length) * rn.tr.ds)) { an = false; continue; } an ? x.lineTo(a, c) : x.moveTo(a, c); an = true; } x.stroke(); }
     x.strokeStyle = '#8fb0b4'; x.lineWidth = 2.8; for (const d of rn.tr.dach) { x.beginPath(); for (let s = d.a; s < d.b; s += 8) { const [a, c] = f(rn.tr.frame(s).C); s === d.a ? x.moveTo(a, c) : x.lineTo(a, c); } x.stroke(); }
     radarBild = { b, f, q, W };
   }
   function radar() {
     const { b, f, q, W } = radarBild, x = $('radar').getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W * q, W * q); x.drawImage(b, 0, 0); x.scale(q, q);
-    for (const o of rn.tr.tore) { const [a, c] = f(rn.tr.frame(o.s).C); x.fillStyle = torAuf(o, rn.t) >= 1 ? FARBEN.schub : FARBEN.gefahr; x.fillRect(a - 2.5, c - 2.5, 5, 5); }
+    for (const o of rn.tr.tor) { const [a, c] = f(rn.tr.frame(o.s).C); x.fillStyle = torAuf(o, rn.t) >= 1 ? FARBEN.schub : FARBEN.gefahr; x.fillRect(a - 2.5, c - 2.5, 5, 5); }
     for (const c of [rn.cars[1 - ich], rn.cars[ich]]) { const [a, e] = f(rn.tr.frame(rn.s(c)).C); x.fillStyle = c.i === ich ? FARBEN.ich : FARBEN.er; x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.beginPath(); x.arc(a, e, c.i === ich ? 5 : 4.2, 0, 7); x.fill(); x.stroke(); }
   }
-  let zuletztZahl = 9, zuletztRunde = 1;
+  let zuletztZahl = 9, zuletztRunde = 1, aktivK = '';
+  const AKTIV = [['turbo', 'Turbo'], ['schild', 'Schutzschild'], ['power', 'Laserkraft']];
   function hud(dt) {
-    const a = rn.cars[ich], b = rn.cars[1 - ich]; $('kmh').textContent = Math.round(a.v); const vm = endtempo(a) * (1 + rn.sog(a)), M = 585, L = $('leiste').style; L.setProperty('--v', Math.min(a.v, vm) / M * 100 + '%'); L.setProperty('--m', vm / M * 100 + '%'); L.setProperty('--u', Math.max(0, a.v - vm) / M * 100 + '%');
+    const a = rn.cars[ich], b = rn.cars[1 - ich]; $('kmh').textContent = Math.round(a.v); const vm = rn.ziel(a), M = 640, L = $('leiste').style; L.setProperty('--v', Math.min(a.v, vm) / M * 100 + '%'); L.setProperty('--m', vm / M * 100 + '%'); L.setProperty('--u', Math.max(0, a.v - vm) / M * 100 + '%');
     const bl = $('blitz').style; bl.opacity = Math.max(0, bl.opacity - dt * 2.2);
     const z = Math.ceil(-rn.t); if (z !== zuletztZahl) { zuletztZahl = z; if (z > 0 && z <= 3) { ruf(String(z), 0.95); Ton.spiel('drei'); } else if (z === 0) { ruf('Los!', 0.9); Ton.spiel('los'); zuletztRunde = 1; } }
     const rd = rn.runde(a); if (rd !== zuletztRunde && rn.t > 5) { zuletztRunde = rd; if (!rn.ende) { ruf(rd === rn.runden ? 'Letzte Runde' : 'Runde ' + rd, 1.1); Ton.spiel('runde'); } }
     hudT -= dt; if (hudT > 0) return; hudT = 0.09;
-    const g = gewicht(a), s = a.spec, voll = s.leer + s.ro * LAST.ro + s.mi * LAST.mi; $('tg').style.setProperty('--h', 22 + 62 * (g - 400) / 760 + '%'); $('kg').textContent = g - s.leer + ' kg'; $('vm').textContent = Math.round(endtempo(a));
-    $('hp0').style.setProperty('--p', a.hp / s.hp * 100 + '%'); $('hp1').style.setProperty('--p', b.hp / b.spec.hp * 100 + '%'); $('rd').textContent = 'Runde ' + rd + '/' + rn.runden; const d = Math.round(a.d - b.d); $('gap').textContent = (d >= 0 ? '+' : '−') + Math.abs(d) + ' m';
-    for (const [i, n, v] of [['k-ro', a.ro, s.ro], ['k-mi', a.mi, s.mi]]) { const p = $(i).querySelector('.pips'); if (p.dataset.n !== n + '/' + v) { p.dataset.n = n + '/' + v; p.innerHTML = Array.from({ length: v }, (_, k) => `<s class="${k < n ? '' : 'w'}"></s>`).join(''); } $(i).classList.toggle('leer', !n); }
+    const s = a.spec, kg = a.ro * a.W.kg; $('tg').style.setProperty('--h', 8 + 82 * kg / ((s.v + 2) * a.W.kg) + '%'); $('kg').textContent = kg + ' kg'; $('vm').textContent = Math.round(endtempo(a));
+    for (const [i, c] of [[0, a], [1, b]]) { $('hp' + i).style.setProperty('--p', c.hp / c.spec.hp * 100 + '%'); $('sh' + i).hidden = !c.S.halt; $('sh' + i).style.setProperty('--p', c.S.halt ? c.sh / c.S.halt * 100 + '%' : '0%'); }
+    $('rd').textContent = 'Runde ' + rd + '/' + rn.runden; const d = Math.round(a.d - b.d); $('gap').textContent = (d >= 0 ? '+' : '−') + Math.abs(d) + ' m';
+    const p = $('k-ro').querySelector('.pips'); if (p.dataset.n !== String(a.ro)) { p.dataset.n = a.ro; p.textContent = a.ro; } $('k-ro').classList.toggle('leer', !a.ro);
+    const ak = AKTIV.filter(q => a[q[0]] > 0), key = ak.map(q => q[0]).join(); if (key !== aktivK) { aktivK = key; $('aktiv').replaceChildren(...ak.map(q => { const e = mk('span', '', q[1]); e.dataset.k = q[0]; return e; })); } for (const e of $('aktiv').children) e.style.setProperty('--p', a[e.dataset.k] / BOXWERT[e.dataset.k] * 100 + '%');
     $('k-la').style.setProperty('--h', Math.min(100, a.heiz * 100)); $('k-la').classList.toggle('heiss', a.aus); radar();
   }
 
@@ -162,13 +210,13 @@
   function bild(now) {
     requestAnimationFrame(bild); let dt = Math.min(0.1, (now - letzte) / 1000); letzte = now; if (!rn || document.hidden) return;
     if (modus === 'titel') { if (wo !== 'titel' && wo !== 'duo') return; rn.step(Math.min(dt, 0.05)); welt.zeig(dt, 0, 'titel'); return; }
-    if (wo !== 'rennen') return; const a = rn.cars[ich];
-    if (modus === 'solo') { if (!still) { if (!rn.ende) lenk.lies(a.ein); else { a.ein.x = 0; a.ein.la = false; } rn.step(Math.min(dt, 0.05)); } else dt = 0; }
+    if (wo !== 'rennen') return; const a = rn.cars[ich], hand = () => { if (!rn.ende) lenk.lies(a.ein); else { a.ein.x = 0; a.ein.la = a.ein.ro = false; } };
+    if (modus === 'solo') { if (!still) { hand(); rn.step(Math.min(dt, 0.05)); } else dt = 0; }
     else {
-      const ziel = t0 === Infinity ? -3.6 : (jetzt() - t0) / 1000; let d = ziel - rn.t; if (d > 0) { if (!rn.ende) lenk.lies(a.ein); else { a.ein.x = 0; a.ein.la = false; } if (d > 0.5) d = Math.min(d, 1); rn.step(d); }
+      const ziel = t0 === Infinity ? -3.6 : (jetzt() - t0) / 1000; let d = ziel - rn.t; if (d > 0) { hand(); if (d > 0.5) d = Math.min(d, 1); rn.step(d); }
       sendT -= dt; if (sendT <= 0 && net) { sendT = 0.04; net.rt(rn.zustand(a)); } lhT -= dt; if (lh > 0 && lhT <= 0 && net) { net.ctl({ k: 'lh', n: Math.round(lh * 100) / 100 }); lh = 0; lhT = 0.12; }
     }
-    if (rn.t > 0 && !rn.ende && !still) Ton.motor(a.v, (gewicht(a) - 400) / 800, a.schubT > 0, rn.tr.innen(a.d)); else if (rn.ende || still) Ton.still(); else Ton.motor(30 + Math.max(0, rn.t + 3.6) * 20, 1, false, false);
+    if (rn.t > 0 && !rn.ende && !still && !(a.wrack > 0)) Ton.motor(a.v, a.ro / (a.spec.v + 2), a.schubT > 0 || a.turbo > 0, rn.tr.innen(a.d)); else if (rn.t > 0 || still) Ton.still(); else Ton.motor(30 + Math.max(0, rn.t + 3.6) * 20, 1, false, false);
     hud(dt); welt.zeig(dt, ich, 'fahrt');
     if (dt > 0 && a.v > 0) { messung.n++; messung.t += dt; if (messung.t > 3) { const f = messung.n / messung.t; if (f < 40 && (welt.dpr || 2) > 1.2 && devicePixelRatio > 1.2) { welt.dpr = Math.max(1.2, Math.min(welt.dpr || 2, devicePixelRatio) - 0.4); welt.groesse(); } messung.n = messung.t = 0; } }
   }
@@ -180,16 +228,16 @@
   tap('duo-back', () => { trenne(); note(''); zeig('titel'); }); tap('b-host', () => verbinde('host')); tap('b-join', () => { const c = Net.clean($('code-in').value); if (c.length < 5) { note('Der Code hat 5 Buchstaben.'); return; } $('code-in').blur(); verbinde('gast', c); }); $('code-in').oninput = e => { e.target.value = Net.clean(e.target.value); }; $('code-in').onkeydown = e => { if (e.key === 'Enter') $('b-join').click(); };
   tap('b-share', async () => { try { if (navigator.share) { await navigator.share({ title: 'Ballast', text: 'Fahr gegen mich. Code: ' + net.code, url: link() }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(link()); note('Link kopiert.'); } catch (e) { note(link()); } });
   tap('wahl-back', () => { if (net) { trenne(); zeig('duo'); note(''); } else zeig('titel'); }); tap('los', () => { if (net) { eroeffnen(); if (wo === 'wahl') wahlZeigen(); } else solo(); });
-  const pause = () => { if (wo !== 'rennen' || rn.ende) return; const p = $('pause'); p.hidden = !p.hidden; if (modus === 'solo') still = !p.hidden; $('pause-t').textContent = modus === 'duo' ? 'Das Rennen läuft auf dem anderen Gerät weiter.' : ''; }; tap('p-b', pause); tap('p-go', pause);
-  const raus = () => { still = false; if (net) { net.ctl({ k: 'raus' }); wahl(); } else zeig('titel'); }; tap('p-raus', raus); tap('warte-x', () => { trenne(); zeig('titel'); });
+  const pause = () => { if (wo !== 'rennen' || rn.ende) return; const p = $('pause'); p.hidden = !p.hidden; if (modus === 'solo') still = !p.hidden; $('pause-t').textContent = modus === 'duo' ? 'Das Rennen läuft auf dem anderen Gerät weiter.' : 'Credits gibt es nur, wenn du ins Ziel fährst.'; }; tap('p-b', pause); tap('p-go', pause);
+  const raus = () => { still = false; if (net) net.ctl({ k: 'raus' }); wahl(); }; tap('p-raus', raus); tap('warte-x', () => { trenne(); zeig('titel'); });
   tap('e-rev', () => { if (modus === 'solo') { solo(); return; } if (!net || !net.up) { note(''); zeig('duo'); return; } if (net.role === 'host') eroeffnen(); else { net.ctl({ k: 'rev' }); $('e-rev').textContent = 'Warte auf Start …'; $('e-rev').disabled = true; } });
-  tap('e-wahl', () => { if (net) net.ctl({ k: 'raus' }); wahl(); }); tap('e-raus', () => { trenne(); zeig('titel'); });
+  tap('e-wahl', raus); tap('e-raus', () => { trenne(); zeig('titel'); });
   addEventListener('keydown', e => { if (e.code === 'Escape' && wo === 'rennen') pause(); if (e.code === 'Enter' && !$('ende').hidden) $('e-rev').click(); });
   addEventListener('resize', () => welt.groesse()); addEventListener('orientationchange', () => setTimeout(() => welt.groesse(), 250));
   document.addEventListener('visibilitychange', () => { letzte = performance.now(); if (document.hidden) { Ton.still(); if (modus === 'solo' && wo === 'rennen' && !still && !rn.ende) pause(); } else { if (net) net.wake(); if (wo === 'rennen') munter(); } }); for (const e of ['gesturestart', 'dblclick']) document.addEventListener(e, x => x.preventDefault(), { passive: false });
 
   /* ---------- Start ---------- */
   const los = () => { wahlBauen(); wahlZeigen(); zeig('titel'); requestAnimationFrame(t => { letzte = t; bild(t); }); const c = Net.clean(location.hash.slice(1)); if (c.length === 5 && !self.claude) { zeig('duo'); verbinde('gast', c); } };
-  const schrift = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('800 40px Archivo'), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve(); schrift.catch(() => {}).then(() => { welt.T.rohr.dispose(); welt.T.rohr = rohrMuster(); welt.T.rohr.anisotropy = 8; los(); });
-  self.BALLAST = { get rn() { return rn; }, get wo() { return wo; }, get net() { return net; }, welt, conf, get ich() { return ich; }, get versatz() { return versatz; } };
+  const schrift = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('800 40px Archivo'), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve(); schrift.catch(() => {}).then(() => { for (const [k, f] of [['rohr', rohrMuster], ['box', boxMuster]]) { welt.T[k].dispose(); welt.T[k] = f(); welt.T[k].anisotropy = 8; } los(); });
+  self.BALLAST = { get rn() { return rn; }, get wo() { return wo; }, get net() { return net; }, welt, conf, kasse, wahlZeigen, get ich() { return ich; }, get versatz() { return versatz; } };
 }

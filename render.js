@@ -29,11 +29,13 @@ function rohrMuster() {
 }
 const pfeile = () => leinwand(128, 128, (c, w, h) => { c.fillStyle = '#0c8f7c'; c.fillRect(0, 0, w, h); c.strokeStyle = '#7dffe6'; c.lineWidth = 20; for (const y of [-64, 0, 64, 128]) { c.beginPath(); c.moveTo(-10, y + 52); c.lineTo(w / 2, y); c.lineTo(w + 10, y + 52); c.stroke(); } });
 const streifen = (a, b) => leinwand(128, 128, (c, w, h) => { c.fillStyle = a; c.fillRect(0, 0, w, h); c.fillStyle = b; for (const x of [-128, 0, 128]) { c.beginPath(); c.moveTo(x, h); c.lineTo(x + 64, h); c.lineTo(x + 192, 0); c.lineTo(x + 128, 0); c.fill(); } });
+const rampenMuster = () => leinwand(128, 128, (c, w, h) => { c.fillStyle = '#ffd02e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#1a2a30'; c.lineWidth = 22; for (const y of [-64, 0, 64, 128]) { c.beginPath(); c.moveTo(-10, y + 10); c.lineTo(w / 2, y + 58); c.lineTo(w + 10, y + 10); c.stroke(); } });
+const boxMuster = () => leinwand(128, 128, (c, w, h) => { c.fillStyle = '#ffd02e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#1a2a30'; c.lineWidth = 12; c.strokeRect(6, 6, w - 12, h - 12); c.fillStyle = '#1a2a30'; c.font = '900 92px Archivo, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', w / 2, h / 2 + 6); });
 const container = () => leinwand(128, 64, (c, w, h) => { c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? 'rgba(0,0,0,.16)' : 'rgba(0,0,0,.02)'; c.fillRect(i * 8, 0, 8, h); } c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 4; c.strokeRect(0, 0, w, h); });
 
 /* Netz aus Vierecken sammeln */
 class Netz {
-  constructor() { this.p = []; this.u = []; this.c = []; this.i = []; }
+  constructor() { this.p = []; this.u = []; this.c = []; this.i = []; this.b = 0; }
   v(p, u, c) { this.p.push(p[0], p[1], p[2]); this.u.push(u[0], u[1]); this.c.push(c.r, c.g, c.b); return this.p.length / 3 - 1; }
   q(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i); g.computeVertexNormals(); return g; }
@@ -46,29 +48,53 @@ function keil(z0, w0, h0, y0, z1, w1, h1, y1, x = 0, x1 = x) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.computeVertexNormals(); return g;
 }
 
-function baueFahrzeug(typ, farbe) {
-  const G = new THREE.Group(), L = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || '#000', flatShading: true });
-  const lack = L(farbe), hell = L('#eef3f1'), dunkel = L('#16262c'), glas = L('#0b2a36', '#0a3a48'), metall = L('#7d8b90'), rot = L('#e23a22'), glut = new THREE.MeshBasicMaterial({ color: '#9ffff0' });
+const LM = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || '#000', flatShading: true });
+const SPITZE = { gerade: '#e23a22', zickzack: '#46d17a', sucher: '#ffd02e' }, SCHWEIF = { gerade: '#ffc46b', zickzack: '#7dffab', sucher: '#ffe98a' };
+
+function geschoss(art, k = 1) {               /* Rakete, zeigt nach -z; die Farbe verrät den Typ */
+  const g = new THREE.Group(), f = SPITZE[art], add = (geo, m, z, rx = -Math.PI / 2) => { const o = new THREE.Mesh(geo, m); o.rotation.x = rx; o.position.z = z; g.add(o); return o; };
+  if (art === 'zickzack') { for (let i = 0; i < 4; i++) add(new THREE.IcosahedronGeometry(0.27 - i * 0.035, 0), LM(i % 2 ? '#1f6b3d' : f), -0.7 + i * 0.45, 0); }
+  else { const d = art === 'sucher'; add(new THREE.CylinderGeometry(0.17, 0.17, d ? 1.35 : 1.7, 8), LM('#eef3f1'), 0); add(new THREE.ConeGeometry(d ? 0.23 : 0.17, 0.5, 8), LM(f), d ? -0.9 : -1.1); const q = add(new THREE.BoxGeometry(0.75, 0.3, 0.06), LM(f), 0.65); q.rotation.x = Math.PI / 2; }
+  g.scale.setScalar(k); return g;
+}
+/* Mine: zwei Pyramiden Boden an Boden, mit leuchtenden Kanten */
+function mine(k = 1) { const g = new THREE.Group(), o = new THREE.OctahedronGeometry(1.2, 0); o.scale(1, 1.4, 1); g.add(new THREE.Mesh(o, LM('#2a1614', '#d4241a')), new THREE.LineSegments(new THREE.EdgesGeometry(o), new THREE.LineBasicMaterial({ color: '#ffd9a0' }))); g.scale.setScalar(k); g.userData.m = g.children[0].material; return g; }
+
+function baueFahrzeug(typ, farbe, up = {}) {
+  const G = new THREE.Group(), sp = FAHRZEUGE[typ], lack = LM(farbe), hell = LM('#eef3f1'), dunkel = LM('#16262c'), glas = LM('#0b2a36', '#0a3a48'), stahl = LM('#7d8b90'), glut = new THREE.MeshBasicMaterial({ color: '#9ffff0' });
   const add = (g, m, p) => { const o = new THREE.Mesh(g, m); if (p) o.position.set(...p); G.add(o); return o; };
-  const duese = (x, y, z, r) => { const o = add(new THREE.CylinderGeometry(r, r * 0.8, 0.5, 10), dunkel, [x, y, z]); o.rotation.x = Math.PI / 2; const f = add(new THREE.CircleGeometry(r * 0.82, 12), glut, [x, y, z + 0.27]); const s = add(new THREE.ConeGeometry(r * 0.7, 1.7, 10, 1, true), new THREE.MeshBasicMaterial({ color: FARBEN.schub, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [x, y, z + 1.05]); s.rotation.x = Math.PI / 2; G.userData.duesen.push(s); return f; };
-  const rakete = p => { const g = new THREE.Group(), a = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.7, 8), hell), b = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 8), rot), f = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.06), rot); a.rotation.x = b.rotation.x = -Math.PI / 2; b.position.z = -1.1; f.position.z = 0.7; f.rotation.x = Math.PI / 2; g.add(a, b, f); g.position.set(...p); G.add(g); G.userData.ro.push(g); };
-  const mine = p => { const g = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 0), dunkel); g.position.set(...p); const r = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 0.1), rot); g.add(r); G.add(g); G.userData.mi.push(g); };
-  G.userData = { duesen: [], ro: [], mi: [], lack };
+  const duese = (x, y, z, r) => { const o = add(new THREE.CylinderGeometry(r, r * 0.8, 0.5, 10), dunkel, [x, y, z]); o.rotation.x = Math.PI / 2; add(new THREE.CircleGeometry(r * 0.82, 12), glut, [x, y, z + 0.27]); const s = add(new THREE.ConeGeometry(r * 0.7, 1.7, 10, 1, true), new THREE.MeshBasicMaterial({ color: FARBEN.schub, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), [x, y, z + 1.05]); s.rotation.x = Math.PI / 2; G.userData.duesen.push(s); };
+  const stachel = (x, y, z, nx, ny, nz, l = 0.9) => { const o = add(new THREE.ConeGeometry(0.13, l, 5), stahl, [x + nx * l * 0.4, y + ny * l * 0.4, z + nz * l * 0.4]); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(nx, ny, nz).normalize()); };
+  G.userData = { duesen: [], ro: [], lack }; let V, N; const beide = f => { f(-1); f(1); };
   if (typ === 'dachs') {
     add(keil(-2.5, 1.0, 0.28, -0.15, -1.1, 1.45, 0.6, 0.1), lack); add(keil(-1.1, 1.45, 0.6, 0.1, 1.8, 1.45, 0.72, 0.18), lack); add(keil(1.8, 1.45, 0.72, 0.18, 2.4, 1.1, 0.5, 0.14), dunkel);
-    add(keil(-2.8, 1.25, 0.22, -0.3, -2.3, 1.35, 0.3, -0.25), hell);
-    add(keil(-1.35, 0.62, 0.05, 0.72, -0.5, 0.75, 0.4, 0.98), glas); add(keil(-0.5, 0.75, 0.4, 0.98, 0.7, 0.8, 0.36, 0.95), hell);
-    for (const d of [-1, 1]) { add(keil(-1.2, 0.3, 0.42, -0.1, 2.0, 0.34, 0.5, -0.05, d * 1.85), dunkel); add(keil(-1.9, 0.12, 0.2, -0.1, -1.2, 0.3, 0.42, -0.1, d * 1.75, d * 1.85), hell); add(new THREE.BoxGeometry(0.22, 0.9, 1.1), lack, [d * 0.95, 1.1, 1.5]); }
-    for (const [x, y] of [[-1.85, 0.62], [1.85, 0.62], [-1.85, 1.05], [1.85, 1.05]]) rakete([x, y, 0]);
-    for (const x of [-0.95, 0, 0.95]) mine([x, 0.45, 2.75]);
-    duese(-0.72, 0.1, 2.5, 0.42); duese(0.72, 0.1, 2.5, 0.42);
+    add(keil(-2.8, 1.25, 0.22, -0.3, -2.3, 1.35, 0.3, -0.25), hell); add(keil(-1.35, 0.62, 0.05, 0.72, -0.5, 0.75, 0.4, 0.98), glas); add(keil(-0.5, 0.75, 0.4, 0.98, 0.7, 0.8, 0.36, 0.95), hell);
+    beide(d => { add(keil(-1.2, 0.3, 0.42, -0.1, 2.0, 0.34, 0.5, -0.05, d * 1.85), dunkel); add(keil(-1.9, 0.12, 0.2, -0.1, -1.2, 0.3, 0.42, -0.1, d * 1.75, d * 1.85), hell); add(new THREE.BoxGeometry(0.22, 0.9, 1.1), lack, [d * 0.95, 1.1, 1.5]); });
+    V = [-1.85, 1.85].flatMap(x => [0.55, 0.95, 1.35].map(y => [x, y, 0])); N = [0.45, -2.9]; duese(-0.72, 0.1, 2.5, 0.42); duese(0.72, 0.1, 2.5, 0.42);
+  } else if (typ === 'falke') {
+    add(keil(-3.9, 0.06, 0.05, -0.1, 0.2, 0.42, 0.26, 0.02), lack); add(keil(0.2, 0.42, 0.26, 0.02, 2.2, 0.5, 0.3, 0.05), lack); add(keil(-1.7, 0.1, 0.02, 0.12, -0.5, 0.26, 0.17, 0.34), glas); add(keil(-0.5, 0.26, 0.17, 0.34, 1.6, 0.12, 0.1, 0.36), glas);
+    beide(d => { add(keil(-1.9, 0.05, 0.03, -0.08, 0.9, 0.5, 0.06, -0.05, d * 2.15, d * 0.85), hell); add(keil(0.9, 0.5, 0.06, -0.05, 2.0, 0.16, 0.05, 0, d * 0.85, d * 0.65), hell); add(keil(-2.7, 0.04, 0.05, -0.08, -1.0, 0.09, 0.09, -0.08, d * 2.2), lack); add(keil(1.0, 0.05, 0.08, 0.3, 2.5, 0.06, 0.55, 0.8, d * 0.35, d * 0.75), lack); });
+    V = [[-1.15, 0.12, 0.3], [1.15, 0.12, 0.3], [0, 0.6, 1.1]]; N = [0.12, -3.1]; duese(-0.36, 0.05, 2.25, 0.3); duese(0.36, 0.05, 2.25, 0.3);
+  } else if (typ === 'otter') {
+    add(keil(-2.6, 0.45, 0.16, 0.0, -1.2, 0.85, 0.4, 0.16), lack); add(keil(-1.2, 0.85, 0.4, 0.16, 1.5, 0.9, 0.42, 0.2), lack); add(keil(1.5, 0.9, 0.42, 0.2, 2.2, 0.5, 0.24, 0.2), dunkel); add(keil(-1.5, 0.35, 0.05, 0.5, -0.6, 0.55, 0.28, 0.72), glas); add(keil(-0.6, 0.55, 0.28, 0.72, 0.6, 0.35, 0.12, 0.68), glas);
+    beide(d => { const s = add(new THREE.CapsuleGeometry(0.4, 2.9, 4, 10), hell, [d * 1.6, -0.18, 0.1]); s.rotation.x = Math.PI / 2; add(keil(-0.9, 0.35, 0.06, 0, 0.9, 0.35, 0.06, 0.06, d * 1.1), dunkel); add(keil(-2.5, 0.42, 0.03, 0.22, -1.8, 0.5, 0.04, 0.24, d * 0.95), hell); });
+    add(keil(0.4, 0.06, 0.08, 0.7, 2.1, 0.07, 0.55, 1.0), hell); add(keil(1.6, 1.05, 0.05, 1.42, 2.2, 1.05, 0.06, 1.48), lack); V = [[-1.6, 0.42, 0], [1.6, 0.42, 0], [0, 0.95, 0.1]]; N = [0.18, -2.8]; duese(0, 0.18, 2.25, 0.46);
+  } else if (typ === 'igel') {
+    add(keil(-2.2, 0.35, 0.12, -0.18, -1.0, 1.2, 0.42, 0.05), lack); add(keil(-1.0, 1.2, 0.42, 0.05, 1.5, 1.25, 0.5, 0.1), lack); add(keil(1.5, 1.25, 0.5, 0.1, 2.1, 0.85, 0.34, 0.1), dunkel); const k = add(new THREE.IcosahedronGeometry(1.0, 1), hell, [0, 0.42, 0.35]); k.scale.set(1.05, 0.62, 1.35); add(keil(-1.4, 0.3, 0.04, 0.36, -0.6, 0.5, 0.24, 0.56), glas);
+    beide(d => { for (const z of [-0.9, -0.1, 0.7, 1.4]) stachel(d * 1.2, 0.05, z, d, 0.12, -0.15, 1.0); for (const [x, y, z] of [[0.45, 0.95, -0.2], [0.75, 0.8, 0.5], [0.4, 1.0, 0.9]]) stachel(d * x, y, z, d * 0.5, 0.8, 0.15, 0.75); stachel(d * 0.35, -0.12, -2.0, d * 0.25, 0, -1, 1.1); });
+    V = [[-0.42, 1.12, -0.1], [0.42, 1.12, -0.1], [-1.05, 0.85, 0.3], [1.05, 0.85, 0.3]]; N = [0.1, -2.4]; duese(-0.6, -0.1, 2.1, 0.34); duese(0.6, -0.1, 2.1, 0.34);
+  } else if (typ === 'nashorn') {
+    add(keil(-3.0, 1.55, 0.1, -0.38, -1.7, 1.6, 0.62, 0.05), hell); add(keil(-1.7, 1.45, 0.62, 0.05, 1.9, 1.5, 0.82, 0.2), lack); add(keil(1.9, 1.5, 0.82, 0.2, 2.6, 1.2, 0.55, 0.15), dunkel); const h = add(new THREE.ConeGeometry(0.3, 1.9, 6), stahl, [0, 0.55, -3.0]); h.rotation.x = -1.15; add(keil(-1.1, 0.7, 0.05, 0.78, -0.3, 0.85, 0.36, 1.08), glas); add(keil(-0.3, 0.85, 0.36, 1.08, 1.5, 0.9, 0.3, 1.05), lack);
+    beide(d => { add(keil(-2.0, 0.16, 0.45, -0.1, 2.2, 0.24, 0.72, 0.05, d * 1.8), stahl); add(keil(-1.4, 0.05, 0.3, 0.05, 1.6, 0.05, 0.44, 0.12, d * 2.06), dunkel); });
+    V = [[-0.95, 1.55, 0.5], [0.95, 1.55, 0.5], [0, 1.6, 0.5], [-1.8, 1.0, 0], [1.8, 1.0, 0]]; N = [0.0, -3.1]; for (const x of [-0.85, 0, 0.85]) duese(x, 0.0, 2.65, 0.36);
   } else {
-    add(keil(-3.3, 0.12, 0.06, -0.12, -0.6, 0.62, 0.3, 0.04), lack); add(keil(-0.6, 0.62, 0.3, 0.04, 1.7, 0.8, 0.36, 0.08), lack); add(keil(1.7, 0.8, 0.36, 0.08, 2.1, 0.55, 0.26, 0.08), dunkel);
-    add(keil(-1.5, 0.2, 0.03, 0.24, -0.5, 0.36, 0.2, 0.46), glas); add(keil(-0.5, 0.36, 0.2, 0.46, 0.9, 0.24, 0.1, 0.44), glas);
-    for (const d of [-1, 1]) { add(keil(-0.2, 0.1, 0.05, -0.02, 1.0, 0.45, 0.06, -0.08, d * 0.7, d * 1.25), hell); add(keil(-1.9, 0.05, 0.05, -0.2, -0.4, 0.2, 0.2, -0.15, d * 1.5), hell); add(keil(-0.4, 0.2, 0.2, -0.15, 1.9, 0.22, 0.24, -0.12, d * 1.5), lack); add(keil(0.7, 0.04, 0.1, 0.4, 2.0, 0.05, 0.42, 0.72, d * 0.6, d * 0.75), hell); }
-    rakete([-1.02, 0.18, 0.3]); rakete([1.02, 0.18, 0.3]); mine([-0.45, 0.35, 2.15]); mine([0.45, 0.35, 2.15]);
-    duese(0, 0.06, 2.1, 0.4);
+    add(keil(-3.3, 0.12, 0.06, -0.12, -0.6, 0.62, 0.3, 0.04), lack); add(keil(-0.6, 0.62, 0.3, 0.04, 1.7, 0.8, 0.36, 0.08), lack); add(keil(1.7, 0.8, 0.36, 0.08, 2.1, 0.55, 0.26, 0.08), dunkel); add(keil(-1.5, 0.2, 0.03, 0.24, -0.5, 0.36, 0.2, 0.46), glas); add(keil(-0.5, 0.36, 0.2, 0.46, 0.9, 0.24, 0.1, 0.44), glas);
+    beide(d => { add(keil(-0.2, 0.1, 0.05, -0.02, 1.0, 0.45, 0.06, -0.08, d * 0.7, d * 1.25), hell); add(keil(-1.9, 0.05, 0.05, -0.2, -0.4, 0.2, 0.2, -0.15, d * 1.5), hell); add(keil(-0.4, 0.2, 0.2, -0.15, 1.9, 0.22, 0.24, -0.12, d * 1.5), lack); add(keil(0.7, 0.04, 0.1, 0.4, 2.0, 0.05, 0.42, 0.72, d * 0.6, d * 0.75), hell); });
+    V = [[-1.02, 0.18, 0.3], [1.02, 0.18, 0.3], [0, 0.75, 0.9]]; N = [0.1, -3.0]; duese(0, 0.06, 2.1, 0.4);
   }
+  const W = RAKETEN[up.rakete || 0], L = LASER[up.laser || 0]; for (let i = 0; i < sp.v; i++) { const g = geschoss(W.art); g.position.set(...V[i]); G.add(g); G.userData.ro.push(g); }
+  /* Laserrohre: je Ausbau eins bis drei, die Spitze zeigt die Strahlfarbe */
+  for (let i = 0; i < L.strahl; i++) { const x = (i - (L.strahl - 1) / 2) * 0.5, z = N[1] + Math.abs(x) * 0.8; const a = add(new THREE.CylinderGeometry(0.09, 0.12, 1.3, 7), dunkel, [x, N[0], z + 0.3]); a.rotation.x = Math.PI / 2; add(new THREE.SphereGeometry(0.13, 7, 6), new THREE.MeshBasicMaterial({ color: L.farbe }), [x, N[0], z - 0.36]); }
   return G;
 }
 
@@ -85,7 +111,7 @@ class Funken {
 class Welt3D {
   constructor(cv) {
     this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); this.r.outputColorSpace = THREE.SRGBColorSpace;
-    this.cam = new THREE.PerspectiveCamera(66, 1, 0.3, 1500); this.T = { rohr: rohrMuster(), pfeil: pfeile(), tor: streifen('#f4f8f6', '#e23a22'), poller: streifen('#ffd02e', '#1a2a30'), con: container() };
+    this.cam = new THREE.PerspectiveCamera(66, 1, 0.3, 1500); this.T = { rohr: rohrMuster(), pfeil: pfeile(), tor: streifen('#f4f8f6', '#e23a22'), poller: streifen('#ffd02e', '#1a2a30'), rampe: rampenMuster(), box: boxMuster(), con: container() };
     this.T.rohr.anisotropy = this.T.pfeil.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); this.zeit = 0; this.kick = 0; this.wackel = 0; this.camTh = 0; this.dachz = 0; this.scene = null; this.groesse();
   }
   groesse() { const w = innerWidth, h = innerHeight; this.w = w; this.h = h; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, this.dpr || 2)); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.fu) this.fu.mesh.material.uniforms.h.value = h * this.r.getPixelRatio() * 0.8; }
@@ -101,14 +127,17 @@ class Welt3D {
 
     this.rohr(S, tr, r, nacht); this.hafen(S, tr, r, nacht); this.dinge(S, tr);
     /* Fahrzeuge */
-    this.fz = rn.cars.map((c, i) => { const g = baueFahrzeug(c.typ, i === eigen ? FARBEN.ich : FARBEN.er); S.add(g); const sch = new THREE.Mesh(new THREE.CircleGeometry(2.2, 18), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.38, depthWrite: false })); S.add(sch); g.userData.schatten = sch; return g; });
-    this.fu = new Funken(420); S.add(this.fu.mesh); this.fu.mesh.material.uniforms.h.value = this.h * this.r.getPixelRatio() * 0.8;
-    this.strahl = []; for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; m.userData.l = 0; S.add(m); this.strahl.push(m); } this.si = 0;
-    this.raM = new Map(); this.miM = new Map();
+    this.fz = rn.cars.map((c, i) => { const g = baueFahrzeug(c.typ, i === eigen ? FARBEN.ich : FARBEN.er, c.up); S.add(g); const bl = new THREE.Mesh(new THREE.IcosahedronGeometry(3.4, 1), new THREE.MeshBasicMaterial({ color: '#7fe6ff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })), dr = new THREE.Mesh(bl.geometry, new THREE.MeshBasicMaterial({ color: '#d8fbff', wireframe: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); bl.add(dr); bl.scale.set(1, 0.8, 1.25); bl.visible = false; S.add(bl); g.userData.blase = bl; g.userData.dr = dr; g.userData.sf = 0; const sch = new THREE.Mesh(new THREE.CircleGeometry(2.2, 18), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.38, depthWrite: false })); S.add(sch); g.userData.schatten = sch; return g; });
+    this.fu = new Funken(560); S.add(this.fu.mesh); this.fu.mesh.material.uniforms.h.value = this.h * this.r.getPixelRatio() * 0.8;
+    this.strahl = []; for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; m.userData.l = 0; S.add(m); this.strahl.push(m); } this.si = 0;
+    this.raM = new Map();
+    /* Trümmer und Feuerball für Explosionen */
+    this.tru = []; for (let i = 0; i < 30; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.5 + i % 3 * 0.4, 0.16 + i % 2 * 0.2, 0.6 + i % 4 * 0.35), LM(['#eef3f1', '#16262c', '#ff4a2e'][i % 3])); m.visible = false; S.add(m); this.tru.push({ m, l: 0, v: [0, 0, 0], w: [0, 0, 0], g: [0, 0, 0] }); } this.ti = 0;
+    this.ball = []; for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; S.add(m); this.ball.push({ m, l: 0 }); } this.bi = 0;
     /* Fahrtwind */
     const w = this.wind = { n: 70, p: new Float32Array(70 * 6), z: [] }; for (let i = 0; i < w.n; i++) w.z.push([Math.random() * 6.283, 3 + Math.random() * 5, -Math.random() * 90]);
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(w.p, 3)); w.m = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false, fog: false })); w.m.frustumCulled = false; this.cam.add(w.m); S.add(this.cam);
-    this.camTh = rn.cars[Math.max(0, eigen)].th * 0.6; this.kick = 0; this.wackel = 0; this.dachz = 0; this.nah = 0;
+    this.camTh = rn.cars[Math.max(0, eigen)].th * 0.6; this.kick = 0; this.camY = 0; this.wackel = 0; this.dachz = 0;
   }
 
   rohr(S, tr, r, nacht) {
@@ -119,13 +148,14 @@ class Welt3D {
     /* Weiße Markierungen im Muster bleiben weiß, nur der Lack nimmt die Abschnittsfarbe an */
     mat.onBeforeCompile = o => { o.fragmentShader = o.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb*=mix(vColor*1.25,vec3(1.),smoothstep(.72,.9,diffuseColor.r));'); };
     const punkt = (i, th, rad) => { const C = tr.C[i], Q = tr.Q[i], U = tr.U[i], a = Math.sin(th) * rad, b = -Math.cos(th) * rad; return [C[0] + Q[0] * a + U[0] * b, C[1] + Q[1] * a + U[1] * b, C[2] + Q[2] * a + U[2] * b]; };
+    const lochRing = i => tr.luecke.some(l => (i - 0.5) * tr.ds > l.a - tr.ds * 0.4 && (i - 0.5) * tr.ds < l.b + tr.ds * 0.4);
     const rm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), rot = col('#e23a22'), ws = col('#f4f8f6');
     for (let a = 0; a < n; a += chunk) {
       const N = new Netz(), K = new Netz(), e = Math.min(n, a + chunk);
       for (let i = a; i <= e; i++) {
         const j = i % n, c = farbe[Math.min(i, e - 1) % n], v = i * tr.ds / 32, innen = tr.innen((i - 0.5) * tr.ds) && i > a;
-        for (let k = 0; k <= seg; k++) { const th = -AUF + 2 * AUF * k / seg; N.v(punkt(j, th, R), [k / seg, v], c); if (i > a && k) { const q = i - a, w = seg + 1; N.q((q - 1) * w + k - 1, (q - 1) * w + k, q * w + k, q * w + k - 1); } }
-        const rc = (i >> 1) % 2 ? rot : ws; for (const d of [-1, 1]) { K.v(punkt(j, d * AUF, R - 0.15), [0, 0], rc); K.v(punkt(j, d * (AUF + 0.05), R + 0.9), [0, 0], rc); } if (i > a) { const q = (i - a) * 4; for (const o of [0, 2]) K.q(q - 4 + o, q - 3 + o, q + 1 + o, q + o); }
+        for (let k = 0; k <= seg; k++) { const th = -AUF + 2 * AUF * k / seg; N.v(punkt(j, th, R), [k / seg, v], c); if (i > a && k && !lochRing(i)) { const q = i - a, w = seg + 1; N.q((q - 1) * w + k - 1, (q - 1) * w + k, q * w + k, q * w + k - 1); } }
+        const auf = !(i > a && lochRing(i)); const rc = (i >> 1) % 2 ? rot : ws; for (const d of [-1, 1]) { K.v(punkt(j, d * AUF, R - 0.15), [0, 0], rc); K.v(punkt(j, d * (AUF + 0.05), R + 0.9), [0, 0], rc); } if (i > a && auf) { const q = (i - a) * 4; for (const o of [0, 2]) K.q(q - 4 + o, q - 3 + o, q + 1 + o, q + o); }
       }
       S.add(new THREE.Mesh(N.geo(), mat), new THREE.Mesh(K.geo(), rm));
     }
@@ -139,6 +169,13 @@ class Welt3D {
       const rg = new THREE.Mesh(ringe.geo(), lampe); rg.material.side = THREE.DoubleSide; S.add(rg);
       for (const s of [d.a, d.b]) { const m = new THREE.Mesh(new THREE.TorusGeometry(R + 0.5, 0.95, 6, 40), portal); m.material.map.repeat.set(1, 1); this.stelle(m, tr, s, Math.PI, 0); S.add(m); }
     }
+    /* Rampen und Bruchkanten an den Lücken */
+    const RA = new Netz(), KA = new Netz(), wf = col('#ffffff'), gr = col('#8b979b');
+    for (const l of tr.luecke) {
+      const m = 8, sg = 24; for (let i = 0; i <= m; i++) for (let k = 0; k <= sg; k++) { const sx = l.a - PHY.rampe + PHY.rampe * i / m, u = i / m, th = -AUF + 2 * AUF * k / sg; RA.v(tr.pos(sx, th, R - 0.08 - 2.6 * u * u), [k / 3, u * 2], wf); if (i && k) { const w = sg + 1; RA.q((i - 1) * w + k - 1 + RA.b, (i - 1) * w + k + RA.b, i * w + k + RA.b, i * w + k - 1 + RA.b); } } RA.b = RA.p.length / 3;
+      for (const [s, r0, r1, f] of [[l.a, R + 0.9, R - 2.7, gr], [l.b, R + 1.1, R - 0.15, rot]]) { const b = KA.p.length / 3; for (let k = 0; k <= sg; k++) { const th = -AUF + 2 * AUF * k / sg; KA.v(tr.pos(s, th, r0), [0, 0], f); KA.v(tr.pos(s, th, r1), [0, 0], s === l.b && k % 2 ? ws : f); if (k) { const q = b + k * 2; KA.q(q - 2, q, q + 1, q - 1); } } }
+    }
+    if (tr.luecke.length) S.add(new THREE.Mesh(RA.geo(), new THREE.MeshLambertMaterial({ map: this.T.rampe, side: THREE.DoubleSide, emissive: '#3a2c04' })), new THREE.Mesh(KA.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#200a06' })));
     /* Startlinie */
     const st = new Netz(), sw = col('#10252b'); for (let k = 0; k < 24; k++) for (let j = 0; j < 3; j++) { const t0 = -AUF + 2 * AUF * k / 24, t1 = t0 + 2 * AUF / 24, s0 = j * 1.6, q = [[s0, t0], [s0, t1], [s0 + 1.6, t1], [s0 + 1.6, t0]].map(([s, t]) => st.v(tr.pos(s, t, R - 0.06), [0, 0], (k + j) % 2 ? sw : ws)); st.q(...q); }
     S.add(new THREE.Mesh(st.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
@@ -151,8 +188,9 @@ class Welt3D {
 
   hafen(S, tr, r, nacht) {
     const M = new THREE.Matrix4(), frei = (x, z, d) => { for (let i = 0; i < tr.n; i += 4) if (Math.hypot(tr.C[i][0] - x, tr.C[i][2] - z) < d) return false; return true; };
-    /* Stützen */
-    const ps = []; for (let i = 6; i < tr.n; i += 15) ps.push(i); const pf = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 1, 2.6), new THREE.MeshLambertMaterial({ color: '#5c6d72' }), ps.length);
+    /* Stützen, nur wo darunter nichts im Weg ist */
+    const frei2 = i => { for (let j = 0; j < tr.n; j += 2) if (Math.abs(j - i) > 8 && Math.abs(j - i) < tr.n - 8 && tr.C[j][1] < tr.C[i][1] && Math.hypot(tr.C[j][0] - tr.C[i][0], tr.C[j][2] - tr.C[i][2]) < 14) return false; return true; };
+    const ps = []; for (let i = 6; i < tr.n; i += 15) if (tr.U[i][1] > 0.75 && !tr.loch(i * tr.ds) && frei2(i)) ps.push(i); const pf = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 1, 2.6), new THREE.MeshLambertMaterial({ color: '#5c6d72' }), ps.length);
     ps.forEach((i, k) => { const y1 = tr.C[i][1] - 11.2, y0 = -16; M.makeScale(1, y1 - y0, 1).setPosition(tr.C[i][0], (y0 + y1) / 2, tr.C[i][2]); pf.setMatrixAt(k, M); }); pf.frustumCulled = false; S.add(pf);
     /* Containerstapel */
     const L = []; for (let c = 0; c < 900 && L.length < 620; c++) {
@@ -175,8 +213,18 @@ class Welt3D {
     /* Poller */
     const pm = this.po = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.95, 1.15, 4.4, 10), new THREE.MeshLambertMaterial({ map: this.T.poller, emissive: '#3a2c04' }), Math.max(1, tr.poller.length)), D = new THREE.Object3D(); pm.frustumCulled = false; if (!tr.poller.length) pm.count = 0;
     tr.poller.forEach((o, i) => { this.stelle(D, tr, o.s, o.th, R - 2.1); D.updateMatrix(); pm.setMatrixAt(i, D.matrix); }); S.add(pm);
+    /* Schanzen: Keil auf der Rohrwand */
+    const SC = new Netz(), SK = new Netz(), dk = col('#8b979b'); for (const o of tr.schanze) { const m = 5, w0 = 0.32; for (let i = 0; i <= m; i++) for (let k = 0; k <= 4; k++) { const u = i / m, th = o.th - w0 + 2 * w0 * k / 4; SC.v(tr.pos(o.s - 9 + 9 * u, th, R - 0.1 - 2.2 * u * u), [k / 4 * 2, u * 1.5], w); if (i && k) SC.q(SC.b + (i - 1) * 5 + k - 1, SC.b + (i - 1) * 5 + k, SC.b + i * 5 + k, SC.b + i * 5 + k - 1); } SC.b = SC.p.length / 3; const b = SK.p.length / 3; for (let k = 0; k <= 4; k++) { const th = o.th - w0 + 2 * w0 * k / 4; SK.v(tr.pos(o.s, th, R - 2.3), [0, 0], dk); SK.v(tr.pos(o.s, th, R), [0, 0], dk); if (k) SK.q(b + k * 2 - 2, b + k * 2, b + k * 2 + 1, b + k * 2 - 1); } for (const d of [-1, 1]) for (let i = 0; i < m; i++) { const f = (j, r) => SK.v(tr.pos(o.s - 9 + 9 * j / m, o.th + d * w0, r), [0, 0], dk), h = j => R - 0.1 - 2.2 * (j / m) ** 2; SK.q(f(i, R), f(i + 1, R), f(i + 1, h(i + 1)), f(i, h(i))); } }
+    if (tr.schanze.length) S.add(new THREE.Mesh(SC.geo(), new THREE.MeshLambertMaterial({ map: this.T.rampe, side: THREE.DoubleSide, emissive: '#3a2c04' })), new THREE.Mesh(SK.geo(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+    /* Ringe in der Luft */
+    this.ringe = tr.ring.map(o => { const m = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.28, 6, 28), new THREE.MeshBasicMaterial({ color: FARBEN.schub })); this.stelle(m, tr, o.s, o.th, R - PHY.H - o.y); S.add(m); return m; });
+    /* Item-Boxen und Minen */
+    this.boxen = tr.box.map(o => { const g = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.3, 2.3), new THREE.MeshLambertMaterial({ map: this.T.box, emissive: '#5a4606' })); S.add(g); return { o, g }; });
+    this.minen = tr.mine.map(o => { const g = mine(1.1); this.stelle(g, tr, o.s, o.th, R - 1.8); S.add(g); return { o, g }; });
+    /* Rotoren */
+    this.roto = tr.rotor.map(o => { const g = new THREE.Group(), d = new THREE.Group(), str = new THREE.MeshLambertMaterial({ map: this.T.tor, emissive: '#401008' }), ge = new THREE.MeshLambertMaterial({ map: this.T.poller, emissive: '#2a2205' }); this.stelle(g, tr, o.s, 0, 0); for (let k = 0; k < o.n; k++) { const h = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(2.2, R - 1.3, 1.1), str); a.position.y = -(R - 1.3) / 2 - 0.9; h.rotation.z = k * Math.PI * 2 / o.n; h.add(a); d.add(h); } const n = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.2, 12), LM('#1a2a30')); n.rotation.x = Math.PI / 2; d.add(n); g.add(d); const t = new THREE.Mesh(new THREE.TorusGeometry(R + 0.4, 0.6, 6, 40), ge); t.position.z = 1.5; const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, R, 0.7), LM('#5c6d72')); b.position.set(0, R / 2, 1.5); g.add(t, b); S.add(g); return { o, d }; });
     /* Tore */
-    this.tore = tr.tore.map(o => {
+    this.tore = tr.tor.map(o => {
       const K = 12, g = new THREE.BufferGeometry(), n = 2 * (K + 1) * 2, ix = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); for (let b = 0; b < 2; b++) for (let k = 0; k < K; k++) { const a = b * (K + 1) * 2 + k * 2; ix.push(a, a + 2, a + 3, a, a + 3, a + 1); } g.setIndex(ix);
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: this.T.tor, side: THREE.DoubleSide, fog: true })); m.frustumCulled = false; S.add(m);
       const kn = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: FARBEN.gefahr, side: THREE.DoubleSide })); kn.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3)); kn.geometry.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6]); kn.frustumCulled = false; S.add(kn);
@@ -203,7 +251,15 @@ class Welt3D {
   /* Effekte */
   spritz(s, th, n, farbe, v, gr, leben, wachs = 0, rad = PHY.R - 1.2, mit = 0) { const f = this.rn.tr.frame(s), p = this.rn.tr.pos(s, th, rad), c = col(farbe); for (let i = 0; i < n; i++) this.fu.neu(p, [0, 1, 2].map(j => (Math.random() - 0.5) * 2 * v + f.T[j] * mit), c, gr * (0.5 + Math.random()), leben * (0.5 + Math.random() * 0.7), wachs); }
   knall(s, th, mit = 0) { this.spritz(s, th, 16, '#ffb03a', 17, 1.3, 0.55, 2, undefined, mit); this.spritz(s, th, 10, '#fff2c8', 26, 0.7, 0.35, 0, undefined, mit); this.spritz(s, th, 9, '#46545a', 8, 1.8, 1.1, 3.4, undefined, mit * 0.6); }
-  laser(c, g) { const m = this.strahl[this.si = (this.si + 1) % this.strahl.length], tr = this.rn.tr, s = this.rn.s(c), len = Math.min(g, 60), a = tr.pos(s + 3, c.th, PHY.R - 1.25), b = tr.pos(s + 3 + len, c.th, PHY.R - 1.25), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b); m.position.copy(A).add(B).multiplyScalar(0.5); m.lookAt(B); m.scale.set(1, 1, A.distanceTo(B)); m.material.color.set(c.i === this.eigen ? '#ff9a80' : '#ffe680'); m.visible = true; m.userData.l = 0.07; if (g < WAFFEN.laser.weit) this.spritz(s + g, c.th, 2, '#fff3b0', 9, 0.4, 0.25, 0, undefined, c.v / 3.6); }
+  strich(c, off, g, breit, farbe, l) { const m = this.strahl[this.si = (this.si + 1) % this.strahl.length], tr = this.rn.tr, s = this.rn.s(c), r = PHY.R - 1.25 - c.y, A = new THREE.Vector3(...tr.pos(s + 3, c.th + off, r)), B = new THREE.Vector3(...tr.pos(s + 3 + g, c.th + off * 0.6, r)); m.position.copy(A).add(B).multiplyScalar(0.5); m.lookAt(B); m.scale.set(breit, breit, A.distanceTo(B)); m.material.color.set(farbe); m.visible = true; m.userData.l = l; }
+  schuss(c, g, hit) { const L = c.L, p = c.power > 0; for (let i = 0; i < L.strahl; i++) this.strich(c, (i - (L.strahl - 1) / 2) * 0.07, Math.min(g, 60), p ? 2.6 : 1.1, p ? '#ffffff' : L.farbe, 0.08); if (hit) this.spritz(this.rn.s(c) + g, c.th, 2, L.farbe, 11, 0.5, 0.25, 0, PHY.R - 1.25 - Math.min(c.y, 2), c.v / 3.6); }
+  /* Fahrzeug zerlegt sich: Feuerball, Funken, Trümmer */
+  explosion(s, th, y, mit, farbe) {
+    const tr = this.rn.tr, f = tr.frame(s), p = tr.pos(s, th, PHY.R - 1.4 - y), rad = PHY.R - 1.4 - y; const b = this.ball[this.bi = (this.bi + 1) % 3]; b.m.position.set(...p); b.l = 0.5; b.m.visible = true;
+    this.spritz(s, th, 34, '#ffb03a', 24, 1.9, 0.7, 2.4, rad, mit); this.spritz(s, th, 22, '#fff2c8', 38, 0.8, 0.5, 0, rad, mit); this.spritz(s, th, 20, '#3c484c', 9, 2.6, 1.6, 4, rad, mit * 0.5);
+    for (let i = 0; i < 14; i++) { const t = this.tru[this.ti = (this.ti + 1) % this.tru.length]; t.m.position.set(...p); t.m.visible = true; t.l = 1.3 + Math.random() * 0.6; if (this.ti % 3 === 2) t.m.material.color.set(farbe); t.v = [0, 1, 2].map(j => (Math.random() - 0.5) * 34 + f.T[j] * mit * (0.4 + Math.random() * 0.7) + f.U[j] * (8 + Math.random() * 12)); t.w = [0, 0, 0].map(() => (Math.random() - 0.5) * 16); t.g = f.U.map(u => -u * 32); }
+  }
+  schildBlitz(c) { this.fz[c.i].userData.sf = 1; }
   rueck(n) { this.wackel = Math.max(this.wackel, n); }
 
   zeig(dt, wer, art) {
@@ -212,19 +268,23 @@ class Welt3D {
     /* Fahrzeuge */
     rn.cars.forEach((a, i) => {
       const g = this.fz[i], u = g.userData, sa = rn.s(a), hoch = Math.sin(this.zeit * 5 + i * 2) * 0.08, kipp = -clamp(a.om * 0.16, -0.45, 0.45); const w = a.wrack > 0;
-      this.stelle(g, tr, sa, a.th, PHY.R - PHY.H - hoch, -a.om * 0.07, kipp + (w ? Math.sin(this.zeit * 9) * 0.5 : 0)); g.visible = !(a.geist > 0 && !w && a.geist * 12 % 2 > 1.2);
-      this.stelle(u.schatten, tr, sa, a.th, PHY.R - 0.1); u.schatten.rotateX(-Math.PI / 2); u.schatten.scale.set(0.8, 1.35, 1);
-      u.ro.forEach((o, k) => { o.visible = k < a.ro; }); u.mi.forEach((o, k) => { o.visible = k < a.mi; });
-      const kraft = w ? 0 : clamp(a.v / 380, 0.15, 1) + (a.schubT > 0 ? 0.9 : 0); u.duesen.forEach(d => { d.scale.set(1, kraft * (0.85 + Math.random() * 0.3), 1); d.position.z = d.userData.z ?? (d.userData.z = d.position.z); });
+      this.stelle(g, tr, sa, a.th, PHY.R - PHY.H - hoch - a.y, -a.om * 0.07, kipp); const nick = a.sturz > 0 ? -0.9 : a.luft ? clamp(a.vy * 0.016, -0.3, 0.3) : tr.rampe(sa) * 0.11; u.nick = (u.nick || 0) + (nick - (u.nick || 0)) * Math.min(1, dt * 8); g.rotateX(u.nick); g.visible = !w && !(a.geist > 0.5 && a.geist * 10 % 2 > 1.3);
+      u.sf = Math.max(0, u.sf - dt * 3); const bk = Math.max(a.schild > 0 ? (a.art !== 'fern' && a.schild < 1.5 && a.schild * 8 % 2 > 1 ? 0.25 : 0.8) : 0, u.sf * (a.sh > 0 || a.schild > 0 ? 0.9 : 0)); u.blase.visible = g.visible && bk > 0.02; if (u.blase.visible) { u.blase.position.copy(g.position); u.blase.quaternion.copy(g.quaternion); u.blase.material.opacity = bk * 0.2; u.dr.material.opacity = bk * 0.5; }
+      u.schatten.visible = !w && !tr.loch(sa); this.stelle(u.schatten, tr, sa, a.th, PHY.R - 0.1 - tr.rampe(sa)); u.schatten.rotateX(-Math.PI / 2); const sk = 1 + a.y * 0.08; u.schatten.scale.set(0.8 * sk, 1.35 * sk, 1); u.schatten.material.opacity = 0.38 / sk;
+      u.ro.forEach((o, k) => { o.visible = k < a.ro; });
+      const kraft = w ? 0 : clamp(a.v / 380, 0.15, 1) + (a.schubT > 0 || a.turbo > 0 ? 0.9 : 0); u.duesen.forEach(d => { d.scale.set(1, kraft * (0.85 + Math.random() * 0.3), 1); d.position.z = d.userData.z ?? (d.userData.z = d.position.z); });
       u.lack.emissive.set(a.stoss > 0.55 ? '#ffffff' : '#000000'); u.lack.emissiveIntensity = 0.6;
-      if (w && Math.random() < dt * 40) this.spritz(sa, a.th, 1, Math.random() < 0.5 ? '#ff8a2a' : '#3c484c', 4, 1.2, 0.9, 3); else if (a.hp < a.spec.hp * 0.35 && Math.random() < dt * 16) this.spritz(sa - 2, a.th, 1, '#3c484c', 2, 0.8, 0.7, 2.4, undefined, a.v / 5);
-      if (a.schubT > 0 && Math.random() < dt * 50) this.spritz(sa - 3, a.th, 1, FARBEN.schub, 5, 0.6, 0.35, 0, undefined, a.v / 6);
+      if (!w && a.hp < a.spec.hp * 0.35 && Math.random() < dt * 16) this.spritz(sa - 2, a.th, 1, '#3c484c', 2, 0.8, 0.7, 2.4, PHY.R - 1.2 - a.y, a.v / 5);
+      if (!w && (a.schubT > 0 || a.turbo > 0) && Math.random() < dt * 50) this.spritz(sa - 3, a.th, 1, FARBEN.schub, 5, 0.6, 0.35, 0, PHY.R - 1.2 - a.y, a.v / 6);
     });
-    /* Geschosse */
-    const da = new Set(); for (const r of rn.ra) { da.add(r.id); let g = this.raM.get(r.id); if (!g) { g = new THREE.Group(); const a = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 2.4, 8), new THREE.MeshLambertMaterial({ color: '#fff' })), b = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 8), new THREE.MeshLambertMaterial({ color: '#e23a22' })); a.rotation.x = b.rotation.x = -Math.PI / 2; b.position.z = -1.6; g.add(a, b); this.scene.add(g); this.raM.set(r.id, g); } this.stelle(g, tr, tr.mod(r.d), r.th, PHY.R - 1.3); this.spritz(tr.mod(r.d) - 1.5, r.th, 1, '#ffc46b', 1.5, 1.0, 0.4, 1.8, PHY.R - 1.3); }
+    /* Raketen, Boxen, Minen, Rotoren */
+    const da = new Set(); for (const q of rn.ra) { da.add(q.id); const A = RAKETEN[q.st].art; let g = this.raM.get(q.id); if (!g) { g = geschoss(A, 1.7); this.scene.add(g); this.raM.set(q.id, g); } this.stelle(g, tr, tr.mod(q.d), q.th, PHY.R - 1.3 - q.y, 0, A === 'zickzack' ? this.zeit * 8 : 0); this.spritz(tr.mod(q.d) - 1.5, q.th, 1, SCHWEIF[A], 1.5, 1.0, 0.4, 1.8, PHY.R - 1.3 - q.y); }
     for (const [k, g] of this.raM) if (!da.has(k)) { this.scene.remove(g); this.raM.delete(k); }
-    const dm = new Set(); for (const m of rn.mn) { dm.add(m.id); let g = this.miM.get(m.id); if (!g) { g = new THREE.Group(); const k = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 0), new THREE.MeshLambertMaterial({ color: '#1c2b31', flatShading: true })); g.add(k); for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.22 + x * 2.6, 0.22 + y * 2.6, 0.22 + z * 2.6), new THREE.MeshLambertMaterial({ color: '#8b979b' })); g.add(b); } const l = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff3b2f' })); l.position.y = 1.25; g.add(l); g.userData.l = l; this.scene.add(g); this.miM.set(m.id, g); } this.stelle(g, tr, m.s, m.th, PHY.R - 1.4, this.zeit * 1.5); g.userData.l.scale.setScalar(this.zeit * 3 % 1 < 0.5 ? 1.5 : 0.6); }
-    for (const [k, g] of this.miM) if (!dm.has(k)) { this.scene.remove(g); this.miM.delete(k); }
+    for (const q of this.roto) q.d.rotation.z = q.o.o + q.o.w * t; for (const m of this.ringe) m.scale.setScalar(1 + Math.sin(this.zeit * 5) * 0.05);
+    for (const { o, g } of this.boxen) { g.visible = Math.abs(tr.weg(s, o.s)) < 330 && rn.offen(o, t); if (g.visible) { this.stelle(g, tr, o.s, o.th, PHY.R - 2.1 - Math.sin(this.zeit * 2.4 + o.s) * 0.25, this.zeit * 1.3 + o.th); } }
+    const pu = 0.35 + 0.45 * Math.abs(Math.sin(this.zeit * 4)); for (const { o, g } of this.minen) { g.visible = Math.abs(tr.weg(s, o.s)) < 330 && rn.offen(o, t); if (g.visible) { g.rotateY(dt * 1.6); g.userData.m.emissiveIntensity = pu; } }
+    for (const q of this.tru) if (q.l > 0) { q.l -= dt; if (q.l <= 0) { q.m.visible = false; continue; } for (let j = 0; j < 3; j++) q.v[j] += q.g[j] * dt; q.m.position.x += q.v[0] * dt; q.m.position.y += q.v[1] * dt; q.m.position.z += q.v[2] * dt; q.m.rotation.x += q.w[0] * dt; q.m.rotation.y += q.w[1] * dt; }
+    for (const q of this.ball) if (q.l > 0) { q.l -= dt; const u = 1 - q.l / 0.5; q.m.scale.setScalar(1.5 + 7.5 * Math.sqrt(Math.max(0, u))); q.m.material.opacity = Math.max(0, 1 - u) * 0.9; if (q.l <= 0) q.m.visible = false; }
     for (const m of this.strahl) if (m.visible && (m.userData.l -= dt) <= 0) m.visible = false;
     this.fu.tick(dt);
 
@@ -235,9 +295,9 @@ class Welt3D {
       const a = this.zeit * 0.13, f = tr.frame(s + 12), P = [0, 1, 2].map(j => f.C[j] + f.Q[j] * Math.sin(a) * 9 + f.U[j] * (3.5 + Math.cos(a) * 2) + f.T[j] * 9), z = tr.pos(s - 4, c.th * 0.5, PHY.R - 3); cam.up.set(...f.U); cam.position.set(...P); cam.lookAt(...z); fov = port ? 74 : 56;
     } else {
       if (cam.view) cam.clearViewOffset();
-      this.dachz += ((tr.rand(s + 12) > PHY.rand + 0.01 ? 1 : 0) - this.dachz) * Math.min(1, dt * 3); const ziel = c.th * lerp(0.62, 0.9, this.dachz);
+      const yz = c.sturz > 0 ? Math.max(-6, c.y) * 0.4 : c.y * 0.62; this.camY = (this.camY || 0) + (yz - (this.camY || 0)) * Math.min(1, dt * 9); this.dachz += ((tr.rand(s + 12) > PHY.rand + 0.01 ? 1 : 0) - this.dachz) * Math.min(1, dt * 3); const ziel = c.th * lerp(0.62, 0.9, this.dachz);
       this.camTh = wrap(this.camTh + wrap(ziel - this.camTh) * Math.min(1, dt * 7)); const ab = (port ? 13 : 9.5) + clamp((c.v - 300) / 200, 0, 1) * 2.2, f = tr.frame(s - ab), g = tr.frame(s + 20), th = this.camTh, si = Math.sin(th), co = Math.cos(th), hoch = port ? 6.2 : 4.9;
-      const N = f => [0, 1, 2].map(j => -f.Q[j] * si + f.U[j] * co), n0 = N(f), n1 = N(g), rad = PHY.R - hoch, W = this.wackel * 0.5; const P = [0, 1, 2].map(j => f.C[j] - n0[j] * rad + (Math.random() - 0.5) * W), Z = [0, 1, 2].map(j => g.C[j] - n1[j] * (PHY.R - (port ? 1.2 : 0.4)));
+      const N = f => [0, 1, 2].map(j => -f.Q[j] * si + f.U[j] * co), n0 = N(f), n1 = N(g), rad = PHY.R - hoch - this.camY, W = this.wackel * 0.5; const P = [0, 1, 2].map(j => f.C[j] - n0[j] * rad + (Math.random() - 0.5) * W), steil = clamp((g.T[0] * n0[0] + g.T[1] * n0[1] + g.T[2] * n0[2]) * 1.15 + (1 - n0[0] * n1[0] - n0[1] * n1[1] - n0[2] * n1[2]) * 1.6, 0, 0.75), fc = tr.frame(s), nc = N(fc), rz = PHY.R - (port ? 1.2 : 0.4) - this.camY * 0.75, Z = [0, 1, 2].map(j => lerp(g.C[j] - n1[j] * rz, fc.C[j] - nc[j] * rz + fc.T[j] * 12, steil)); /* im Looping näher am Fahrzeug zielen, sonst rutscht es aus dem Bild */
       cam.up.set(...n0); cam.position.set(...P); cam.lookAt(...Z); this.kick += (clamp((c.v - 280) / 230, 0, 1) * 15 - this.kick) * Math.min(1, dt * 5); fov = (port ? 78 : 64) + this.kick; this.wackel = Math.max(0, this.wackel - dt * 2.6);
     }
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -249,8 +309,8 @@ class Welt3D {
   pollerWeg(o) { const i = this.rn.tr.poller.indexOf(o); if (i >= 0) { this.po.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); this.po.instanceMatrix.needsUpdate = true; } }
 
   /* Bild eines Fahrzeugs für die Auswahl */
-  bild(typ, farbe) {
-    const S = new THREE.Scene(), g = baueFahrzeug(typ, farbe), k = new THREE.PerspectiveCamera(24, 2, 0.1, 100), rt = new THREE.WebGLRenderTarget(560, 280, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace; g.userData.duesen.forEach(d => { d.scale.y = 0.5; }); S.add(g, new THREE.HemisphereLight('#ffffff', '#4a6a74', 2.4)); const l = new THREE.DirectionalLight('#fff', 2.6); l.position.set(-2, 4, -3); S.add(l); k.position.set(-7.5, 5.2, -9.5); k.lookAt(0, 0.1, 0);
+  bild(typ, farbe, up) {
+    const S = new THREE.Scene(), g = baueFahrzeug(typ, farbe, up), k = new THREE.PerspectiveCamera(20, 2, 0.1, 100), rt = new THREE.WebGLRenderTarget(560, 280, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace; g.userData.duesen.forEach(d => { d.scale.y = 0.5; }); S.add(g, new THREE.HemisphereLight('#ffffff', '#4a6a74', 2.4)); const l = new THREE.DirectionalLight('#fff', 2.6); l.position.set(-2, 4, -3); S.add(l); k.position.set(-7.5, 5.2, -9.5); k.lookAt(0, 0.1, 0);
     const r = this.r, bg = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.render(S, k); const b = new Uint8Array(560 * 280 * 4); r.readRenderTargetPixels(rt, 0, 0, 560, 280, b); r.setRenderTarget(null); r.setClearColor(bg, al); rt.dispose();
     const c = document.createElement('canvas'); c.width = 560; c.height = 280; const x = c.getContext('2d'), d = x.createImageData(560, 280); for (let y = 0; y < 280; y++) d.data.set(b.subarray((279 - y) * 2240, (280 - y) * 2240), y * 2240); x.putImageData(d, 0, 0); return c.toDataURL();
   }

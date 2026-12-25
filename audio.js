@@ -21,13 +21,22 @@ const Ton = {
   hu(l, v, t, a, b, q = 0.8, ty = 'lowpass') { const c = this.ac, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.rausch; s.loop = true; f.type = ty; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.exponentialRampToValueAtTime(b, t + l); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + l); s.connect(f); f.connect(g); g.connect(this.out); s.start(t, Math.random() * 0.8); s.stop(t + l); },
   to(l, v, t, a, b, ty = 'square') { const c = this.ac, o = c.createOscillator(), g = c.createGain(); o.type = ty; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, b), t + l); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + l); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + l); },
   spiel(n, v = 1) {
-    if (!this.an || !this.ac || this.ac.state !== 'running' || v < 0.04) return; const t = this.ac.currentTime; if (t - (this.last[n] || -1) < ({ laser: 0.06, schleif: 0.12, treffer: 0.09 }[n] || 0.03)) return; this.last[n] = t;
+    if (!this.an || !this.ac || this.ac.state !== 'running' || v < 0.04) return; const t = this.ac.currentTime; if (t - (this.last[n] || -1) < ({ laser: 0.06, schleif: 0.12, treffer: 0.09, schild: 0.12 }[n] || 0.03)) return; this.last[n] = t;
     const h = (l, g, a, b, q, d = 0, ty) => this.hu(l, g * v, t + d, a, b, q, ty), o = (l, g, a, b, ty, d = 0) => this.to(l, g * v, t + d, a, b, ty);
     ({
       laser: () => o(0.09, 0.1, 1250, 320, 'sawtooth'),
       treffer: () => { h(0.06, 0.3, 2600, 700); o(0.05, 0.12, 700, 240, 'square'); },
       rakete: () => { h(0.7, 0.5, 500, 2600); o(0.25, 0.18, 130, 320, 'sawtooth'); },
-      mine: () => { o(0.12, 0.25, 190, 90, 'triangle'); h(0.1, 0.25, 900, 200); },
+      mine: () => { h(0.8, 0.9, 2200, 90); o(0.45, 0.5, 160, 32, 'sine'); o(0.2, 0.2, 900, 200, 'square'); },
+      wrack: () => { h(1.5, 1.2, 1800, 45); o(0.9, 0.7, 110, 22, 'sine'); h(0.5, 0.6, 5200, 900, 1, 0.08); h(0.9, 0.4, 700, 120, 1, 0.35); },
+      zurueck: () => { o(0.4, 0.16, 220, 660, 'triangle'); o(0.3, 0.1, 440, 1320, 'sine', 0.08); },
+      box: () => [523, 659, 988].forEach((f, i) => o(0.12, 0.2, f, f * 1.01, 'triangle', i * 0.06)),
+      turbo: () => { h(1.1, 0.6, 500, 6000, 0.7); o(0.9, 0.2, 140, 900, 'sawtooth'); },
+      schild: () => { o(0.22, 0.2, 1400, 700, 'sine'); o(0.18, 0.12, 2100, 1050, 'sine', 0.02); },
+      sprung: () => { h(0.5, 0.35, 700, 2600, 0.9, 0, 'bandpass'); o(0.3, 0.1, 200, 420, 'triangle'); },
+      landung: () => { o(0.2, 0.45, 110, 38, 'sine'); h(0.18, 0.45, 1500, 180); },
+      sturz: () => o(1.2, 0.22, 620, 70, 'triangle'),
+      kauf: () => { o(0.08, 0.2, 988, 988, 'square'); o(0.28, 0.18, 1319, 1319, 'square', 0.08); }, nein: () => o(0.18, 0.2, 170, 130, 'square'),
       leicht: () => { o(0.09, 0.12, 520, 540, 'triangle', 0.08); o(0.14, 0.12, 780, 800, 'triangle', 0.17); },
       knall: () => { h(0.9, 1, 1500, 60); o(0.5, 0.55, 120, 28, 'sine'); },
       schub: () => { h(0.7, 0.5, 400, 4200, 0.7); o(0.5, 0.18, 180, 720, 'sawtooth'); },
